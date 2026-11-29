@@ -9,6 +9,7 @@ import {
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
 import { provideRouter, withRouterConfig } from '@angular/router';
+import { apiBaseUrlInterceptor } from './core/api/api-base-url';
 import { authInterceptor } from './core/auth/auth-interceptor';
 import { Session } from './core/auth/session';
 import { provideI18n } from './core/i18n/i18n';
@@ -27,7 +28,7 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes, historyKeptOnRefusal),
-    provideHttpClient(withInterceptors([authInterceptor])),
+    provideHttpClient(withInterceptors([authInterceptor, apiBaseUrlInterceptor])),
     provideI18n(),
     provideTheme(),
     provideAppInitializer(() => {
