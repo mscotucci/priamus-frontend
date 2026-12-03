@@ -5,6 +5,7 @@ import {
   durationKey,
   durationMinutes,
   expiryText,
+  isOlderThanSevenDays,
   isOverdue,
   isPickable,
   measureProblems,
@@ -21,6 +22,12 @@ describe('trip-times', () => {
       expect(dayKind('2026-11-23', '2026-11-23')).toBe('today');
       expect(dayKind('2026-11-22', '2026-11-23')).toBe('yesterday');
       expect(dayKind('2026-11-01', '2026-11-23')).toBe('other');
+    });
+
+    it('a trip of six days ago is not older than seven days, one of seven days ago is', () => {
+      expect(isOlderThanSevenDays('2026-11-17', '2026-11-23')).toBe(false);
+      expect(isOlderThanSevenDays('2026-11-16', '2026-11-23')).toBe(true);
+      expect(isOlderThanSevenDays('2026-11-23', '2026-11-23')).toBe(false);
     });
 
     it('a past day and today can be picked, a future day or a malformed one never', () => {

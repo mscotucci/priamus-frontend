@@ -175,6 +175,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/operations/backoffice/trips/{tripId}/issue-acceptance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AcceptIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/operations/driver/answers-check": {
         parameters: {
             query?: never;
@@ -771,6 +787,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Request body for `POST /api/operations/backoffice/trips/{tripId}/issue-acceptance`. */
+        AcceptIssueRequest: {
+            /**
+             * @description Why the missing documents are accepted: not empty nor spaces only, at most
+             *                 int Trip.MaximumIssueReasonLength characters.
+             */
+            reason: string;
+        };
         /**
          * @description Request body for `PUT /api/operations/driver/trips/{tripId}`. The driver is the session's and
          *     the trip is added on today in Italy, so the body names neither. The customer and the leading vehicle
@@ -821,6 +845,18 @@ export interface components {
             id: string;
             /** @description The last name. */
             lastName: string;
+        };
+        /** @description The acceptance of the documents a trip misses, as the back office reads it. */
+        BackOfficeIssueAcceptanceDto: {
+            /**
+             * Format: date-time
+             * @description When they were accepted (UTC).
+             */
+            acceptedAt: string;
+            /** @description The user name of who accepted them; empty when Identity no longer knows the user. */
+            acceptedBy: string;
+            /** @description Why they were accepted. */
+            reason: string;
         };
         /** @description Every step of the calculation an ended trip was saved with; later changes of the contract never reach it. */
         BackOfficeTripCalculationDto: {
@@ -968,6 +1004,8 @@ export interface components {
              */
             id: string;
             measureKind: null | components["schemas"]["TripMeasureKind"];
+            /** @description The required documents with no attachment; empty unless the trip is an open issue. */
+            missingDocuments: components["schemas"]["TripDocument"][];
             /** @description Whether the night price was applied; `null` until the trip is ended. */
             nightPriceApplied: null | boolean;
             /**
@@ -1005,6 +1043,11 @@ export interface components {
         /** @description One page of trips of a view and, for the ended view, the figures of the whole selection. */
         BackOfficeTripListResponse: {
             figures: null | components["schemas"]["BackOfficeTripFigures"];
+            /**
+             * Format: int32
+             * @description How many open issues there are, whatever the view, period, filter or search.
+             */
+            openIssues: number;
             /** @description The page. */
             trips: components["schemas"]["PagedResponseOfBackOfficeTripListItemDto"];
         };
@@ -1667,7 +1710,10 @@ export interface components {
              * @description The trip's identifier.
              */
             id: string;
+            issueAcceptance: null | components["schemas"]["BackOfficeIssueAcceptanceDto"];
             measureKind: null | components["schemas"]["TripMeasureKind"];
+            /** @description The required documents with no attachment, in the order of TripDocument; empty unless the trip is an open issue. */
+            missingDocuments: components["schemas"]["TripDocument"][];
             /**
              * Format: int64
              * @description The trip number; `null` until it is ended.
@@ -1704,7 +1750,8 @@ export interface components {
         };
         /**
          * @description What the driver home shows: the driver's name, the trip in progress, the planned trips, the trips the
-         *     driver can repeat and how many trips the driver ended today and in the last seven days.
+         *     driver can repeat, how many trips the driver ended today and in the last seven days and how many still
+         *     miss a required document.
          */
         GetDriverHomeResponse: {
             /**
@@ -1730,6 +1777,12 @@ export interface components {
              *                 last first; the page shows the first four and offers the rest.
              */
             repeatableTrips: components["schemas"]["RepeatableTripDto"][];
+            /**
+             * Format: int32
+             * @description How many of the driver's ended trips, of any age, still miss a required
+             *                 document the back office has not accepted.
+             */
+            tripsMissingDocuments: number;
         };
         /** @description What "Nuovo viaggio" proposes when it opens. */
         GetNewTripResponse: {
@@ -1840,8 +1893,14 @@ export interface components {
             /** @description The trip. */
             trip: components["schemas"]["TripDto"];
         };
-        /** @description The driver's ended trips of the last seven days, without any price. */
+        /** @description The driver's ended trips of the last seven days and the older ones still open, without any price. */
         MyTripsResponse: {
+            /**
+             * @description The driver's ended trips whose day is before those seven days and that
+             *                 still miss a required document the back office has not accepted, the oldest first (by day, then by
+             *                 number).
+             */
+            olderMissingDocuments: components["schemas"]["MyTripDto"][];
             /**
              * Format: date
              * @description The day in Italy the seven days end on.
@@ -3245,6 +3304,11 @@ export interface operations {
                  */
                 search?: string;
                 /**
+                 * @description When `true`, only the ended trips that are open issues, whatever their day, oldest first; no period, mode or sort
+                 *     is accepted with it.
+                 */
+                issues?: boolean;
+                /**
                  * @description 1-based page number. Optional on the wire; values below 1 are coerced to 1
                  *     on the setter. Read via int PagedRequest.EffectivePage to get the resolved value
                  *     (defaulting to int PagedRequest.DefaultPage when null).
@@ -3402,6 +3466,75 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    AcceptIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tripId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptIssueRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

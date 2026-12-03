@@ -1,6 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { TranslateService } from '@ngx-translate/core';
+import { provideTestI18n } from '../../../core/i18n/i18n-testing';
 import type { TripListResponse } from './backoffice-trips-api';
 import { BackofficeTripsFacade, currentMonth } from './backoffice-trips-facade';
 
@@ -11,7 +13,7 @@ const settle = async () => {
   TestBed.tick();
 };
 
-const answer = (total: number): TripListResponse => ({
+const answer = (total: number, openIssues = 0): TripListResponse => ({
   trips: {
     data: [],
     totalCount: total,
@@ -22,6 +24,7 @@ const answer = (total: number): TripListResponse => ({
     hasPreviousPage: false,
   },
   figures: { trips: total, customers: 1, amount: 100 },
+  openIssues,
 });
 
 describe('BackofficeTripsFacade', () => {
@@ -30,8 +33,14 @@ describe('BackofficeTripsFacade', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [BackofficeTripsFacade, provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideTestI18n(),
+        BackofficeTripsFacade,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
     });
+    TestBed.inject(TranslateService).use('it');
     http = TestBed.inject(HttpTestingController);
     facade = TestBed.inject(BackofficeTripsFacade);
     facade.loadList();
@@ -304,5 +313,175 @@ describe('BackofficeTripsFacade', () => {
     http.expectOne(`${URL}/t1/attachments/a1/file`).flush(null, { status: 404, statusText: 'x' });
 
     await expect(read).rejects.toBeDefined();
+  });
+
+  it('the view "Anomalie" asks the ended view for the issues, with the search and the filters and no period, mode or order', () => {
+    lastRequest().flush(answer(0));
+
+    facade.setView('Issues');
+    facade.setSearch('1231');
+    facade.setCustomer({ id: 'c1', label: 'Edilcave SpA' });
+    facade.setMode('Weight');
+    facade.setPage(2);
+
+    expect(params(lastRequest())).toEqual({
+      view: 'Ended',
+      issues: 'true',
+      page: '2',
+      pageSize: '20',
+      search: '1231',
+      customerId: 'c1',
+    });
+  });
+
+  it('the other views never send issues', () => {
+    expect(params(lastRequest())['issues']).toBeUndefined();
+  });
+
+  it("the count of issues is the list response's, kept while another view is read, 0 before any list", async () => {
+    expect(facade.openIssues()).toBe(0);
+
+    lastRequest().flush(answer(7, 3));
+    await settle();
+    expect(facade.openIssues()).toBe(3);
+
+    facade.setView('InProgress');
+    const other = lastRequest();
+    expect(facade.loading()).toBe(true);
+    expect(facade.openIssues()).toBe(3);
+
+    other.flush(answer(2, 3));
+    await settle();
+    expect(facade.openIssues()).toBe(3);
+  });
+
+  describe('accepting the missing documents', () => {
+    const ACCEPT_URL = `${URL}/t1/issue-acceptance`;
+
+    it('posts the reason, then reads the list again and the count follows with no request of its own', async () => {
+      lastRequest().flush(answer(7, 3));
+      await settle();
+      facade.openTrip('t1');
+      TestBed.tick();
+      http.expectOne(`${URL}/t1`).flush({ id: 't1' });
+      await settle();
+
+      const outcome = facade.acceptIssue('t1', 'Il cliente non ha dato il formulario');
+      const post = http.expectOne(ACCEPT_URL);
+      expect(post.request.method).toBe('POST');
+      expect(post.request.body).toEqual({ reason: 'Il cliente non ha dato il formulario' });
+      post.flush(null, { status: 204, statusText: 'No Content' });
+      expect(await outcome).toEqual({ kind: 'done' });
+
+      const reloaded = lastRequest();
+      http.expectOne(`${URL}/t1`).flush({ id: 't1' });
+      expect(facade.openIssues()).toBe(3);
+      reloaded.flush(answer(7, 2));
+      await settle();
+
+      expect(facade.openIssues()).toBe(2);
+    });
+
+    it('reads only the list when no trip is open', async () => {
+      lastRequest().flush(answer(7, 3));
+      await settle();
+
+      const outcome = facade.acceptIssue('t1', 'ok');
+      http.expectOne(ACCEPT_URL).flush(null, { status: 204, statusText: 'No Content' });
+      await outcome;
+
+      lastRequest().flush(answer(7, 2));
+      await settle();
+      http.expectNone(`${URL}/t1`);
+    });
+
+    it('goes back one page when the acceptance empties the last page', async () => {
+      lastRequest().flush(answer(21, 1));
+      await settle();
+      facade.setPage(2);
+      TestBed.tick();
+      lastRequest().flush({
+        ...answer(21, 1),
+        trips: { ...answer(21, 1).trips, data: [{ id: 't1' } as never] },
+      });
+      await settle();
+
+      const outcome = facade.acceptIssue('t1', 'ok');
+      http.expectOne(ACCEPT_URL).flush(null, { status: 204, statusText: 'No Content' });
+      await outcome;
+      lastRequest().flush(answer(20, 0));
+      await settle();
+
+      expect(facade.page()).toBe(1);
+      expect(lastRequest().request.params.get('page')).toBe('1');
+    });
+
+    it('goes back one page when a refusal leaves the last page empty', async () => {
+      lastRequest().flush(answer(21, 1));
+      await settle();
+      facade.setPage(2);
+      TestBed.tick();
+      lastRequest().flush({
+        ...answer(21, 1),
+        trips: { ...answer(21, 1).trips, data: [{ id: 't1' } as never] },
+      });
+      await settle();
+
+      const outcome = facade.acceptIssue('t1', 'ok');
+      http
+        .expectOne(ACCEPT_URL)
+        .flush(
+          { errorCode: 'Operations.Issue.AlreadyAccepted', detail: 'Già accettati.' },
+          { status: 422, statusText: 'x' },
+        );
+      expect(await outcome).toEqual({ kind: 'refused', detail: 'Già accettati.' });
+      lastRequest().flush(answer(20, 0));
+      await settle();
+
+      expect(facade.page()).toBe(1);
+      expect(lastRequest().request.params.get('page')).toBe('1');
+    });
+
+    it.each([
+      [
+        "a refusal with the server's text",
+        422,
+        {
+          errorCode: 'Operations.Issue.AlreadyAccepted',
+          detail: 'I documenti mancanti sono già stati accettati.',
+        },
+        { kind: 'refused', detail: 'I documenti mancanti sono già stati accettati.' },
+      ],
+      ['a trip that is gone', 404, { errorCode: 'Operations.Trip.NotFound' }, { kind: 'missing' }],
+    ])(
+      '%s is told and the list and the open trip are read again',
+      async (_name, status, body, expected) => {
+        lastRequest().flush(answer(7, 3));
+        await settle();
+        facade.openTrip('t1');
+        TestBed.tick();
+        http.expectOne(`${URL}/t1`).flush({ id: 't1' });
+        await settle();
+
+        const outcome = facade.acceptIssue('t1', 'ok');
+        http.expectOne(ACCEPT_URL).flush(body, { status, statusText: 'x' });
+
+        expect(await outcome).toEqual(expected);
+        lastRequest().flush(answer(7, 2));
+        http.expectOne(`${URL}/t1`).flush({ id: 't1' }, { status: 200, statusText: 'OK' });
+      },
+    );
+
+    it('any other failure is told and nothing is read again', async () => {
+      lastRequest().flush(answer(7, 3));
+      await settle();
+
+      const outcome = facade.acceptIssue('t1', 'ok');
+      http.expectOne(ACCEPT_URL).flush({}, { status: 500, statusText: 'Server Error' });
+
+      expect(await outcome).toEqual({ kind: 'failed' });
+      TestBed.tick();
+      http.expectNone(URL);
+    });
   });
 });

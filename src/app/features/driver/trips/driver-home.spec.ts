@@ -34,6 +34,7 @@ const HOME: DriverHome = {
   repeatableTrips: [],
   endedToday: 0,
   endedInLastSevenDays: 0,
+  tripsMissingDocuments: 0,
 };
 
 const vehicle = (plate: string, kind: TripVehicle['kind'] = 'Tractor'): TripVehicle => ({
@@ -155,6 +156,31 @@ describe('DriverHome', () => {
     expect(element.querySelector('.pt-action')?.getAttribute('href')).toBe('/driver/new-trip');
     expect(element.querySelectorAll('main > *').length).toBe(3);
     http.verify();
+  });
+
+  describe('the trips that miss documents', () => {
+    const row = (element: HTMLElement) =>
+      element.querySelector<HTMLAnchorElement>('main > a.pt-notice--warn');
+
+    it('says how many trips have documents missing, over "Nuovo viaggio", and opens "I miei viaggi"', async () => {
+      const element = await open({ ...HOME, tripsMissingDocuments: 2 });
+
+      expect(text(row(element))).toBe('2 viaggi hanno documenti mancanti');
+      expect(row(element)?.getAttribute('href')).toBe('/driver/my-trips');
+      expect(row(element)?.nextElementSibling).toBe(element.querySelector('.pt-action'));
+    });
+
+    it('says it in the singular for one trip', async () => {
+      const element = await open({ ...HOME, tripsMissingDocuments: 1 });
+
+      expect(text(row(element))).toBe('1 viaggio ha documenti mancanti');
+    });
+
+    it('shows no row with none', async () => {
+      const element = await open({ ...HOME, tripsMissingDocuments: 0 });
+
+      expect(row(element)).toBeNull();
+    });
   });
 
   describe('the counters of the ended trips', () => {

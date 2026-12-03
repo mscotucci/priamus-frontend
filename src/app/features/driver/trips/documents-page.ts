@@ -16,7 +16,7 @@ import { Dialog } from '../../../shared/components/dialog/dialog';
 import { Icon } from '../../../shared/components/icon/icon';
 import { Notice } from '../../../shared/components/notice/notice';
 import { preparePhoto } from './photo-preparation';
-import { dayKind, dayOf, kindOf, startedAt, timeOf } from './trip-times';
+import { dayKind, dayOf, isOlderThanSevenDays, kindOf, startedAt, timeOf } from './trip-times';
 import type { TripDocument } from './trips-api';
 import { AttachmentOutcome, TripsFacade } from './trips-facade';
 
@@ -60,7 +60,10 @@ interface RemoveTarget {
   document: TripDocument;
 }
 
-/** The documents of a trip in progress or ended in the last 7 days: one card per document. */
+/**
+ * The documents of a trip: one card per document. The trip is one in progress or ended in the last 7
+ * days, or an older one that still misses a required document.
+ */
 @Component({
   selector: 'app-documents-page',
   imports: [RouterLink, TranslatePipe, Icon, Notice, Dialog],
@@ -84,6 +87,8 @@ export class DocumentsPage {
   /** The run each document's card belongs to now; a run that is no longer it leaves the card alone. */
   private runs: Partial<Record<TripDocument, number>> = {};
   private lastRun = 0;
+  /** The number of the old ended trip an add was sent for: if its reload says the trip is gone, the documents are complete. */
+  private oldTripNumber: number | null = null;
   /** What the last attempt to remove a file came to, shown in the dialog. */
   protected readonly removeError = signal<NoticeContent | null>(null);
   protected readonly removing = signal<RemoveTarget | null>(null);
@@ -149,6 +154,11 @@ export class DocumentsPage {
     effect(() => {
       const waiting = this.rereading();
       if (waiting.length > 0 && !this.facade.documentsReloading()) {
+        const number = this.oldTripNumber;
+        this.oldTripNumber = null;
+        if (number !== null && this.facade.documentsMissing()) {
+          void this.facade.completeOldTrip(number);
+        }
         waiting.forEach((document) => this.setSending(document, null));
         this.rereading.set([]);
       }
@@ -255,11 +265,20 @@ export class DocumentsPage {
     file: Sendable,
     current: () => boolean,
   ): Promise<void> {
+    const trip = this.read()?.trip;
     const outcome = await this.facade.addAttachment(file.tripId, document, file.id, file.blob);
     if (!current()) {
       return;
     }
     if (outcome.kind === 'done' || outcome.kind === 'missing') {
+      this.oldTripNumber =
+        outcome.kind === 'done' &&
+        trip?.state === 'Ended' &&
+        trip.day !== null &&
+        trip.number !== null &&
+        isOlderThanSevenDays(trip.day, dayOf(new Date()))
+          ? trip.number
+          : null;
       this.setKept(document, null);
       this.rereading.update((waiting) => [...waiting, document]);
       this.facade.reloadDocuments();

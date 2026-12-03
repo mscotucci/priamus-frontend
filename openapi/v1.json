@@ -1,6 +1,19 @@
 {
   "components": {
     "schemas": {
+      "AcceptIssueRequest": {
+        "description": "Request body for `POST /api/operations/backoffice/trips/{tripId}/issue-acceptance`.",
+        "properties": {
+          "reason": {
+            "description": "Why the missing documents are accepted: not empty nor spaces only, at most\r\n            int Trip.MaximumIssueReasonLength characters.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
       "AddTripRequest": {
         "description": "Request body for `PUT /api/operations/driver/trips/{tripId}`. The driver is the session's and\r\nthe trip is added on today in Italy, so the body names neither. The customer and the leading vehicle\r\nare required; the trailer and the two locations are optional.",
         "properties": {
@@ -87,6 +100,30 @@
           "id",
           "firstName",
           "lastName"
+        ],
+        "type": "object"
+      },
+      "BackOfficeIssueAcceptanceDto": {
+        "description": "The acceptance of the documents a trip misses, as the back office reads it.",
+        "properties": {
+          "acceptedAt": {
+            "description": "When they were accepted (UTC).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "acceptedBy": {
+            "description": "The user name of who accepted them; empty when Identity no longer knows the user.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why they were accepted.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "acceptedAt",
+          "acceptedBy",
+          "reason"
         ],
         "type": "object"
       },
@@ -431,6 +468,13 @@
               }
             ]
           },
+          "missingDocuments": {
+            "description": "The required documents with no attachment; empty unless the trip is an open issue.",
+            "items": {
+              "$ref": "#/components/schemas/TripDocument"
+            },
+            "type": "array"
+          },
           "nightPriceApplied": {
             "description": "Whether the night price was applied; `null` until the trip is ended.",
             "type": [
@@ -536,7 +580,8 @@
           "quantity",
           "unitPrice",
           "total",
-          "nightPriceApplied"
+          "nightPriceApplied",
+          "missingDocuments"
         ],
         "type": "object"
       },
@@ -550,8 +595,17 @@
               },
               {
                 "$ref": "#/components/schemas/BackOfficeTripFigures",
-                "description": "Trips, customers and amount of the whole selection; `null` outside the ended view."
+                "description": "Trips, customers and amount of the whole selection; `null` outside the ended view and for the issues."
               }
+            ]
+          },
+          "openIssues": {
+            "description": "How many open issues there are, whatever the view, period, filter or search.",
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
             ]
           },
           "trips": {
@@ -561,7 +615,8 @@
         },
         "required": [
           "trips",
-          "figures"
+          "figures",
+          "openIssues"
         ],
         "type": "object"
       },
@@ -2286,6 +2341,17 @@
             "format": "uuid",
             "type": "string"
           },
+          "issueAcceptance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BackOfficeIssueAcceptanceDto",
+                "description": "Who accepted the missing documents, when and why; `null` when they were not accepted."
+              }
+            ]
+          },
           "measureKind": {
             "oneOf": [
               {
@@ -2296,6 +2362,13 @@
                 "description": "How the trip was measured; `null` until it is ended."
               }
             ]
+          },
+          "missingDocuments": {
+            "description": "The required documents with no attachment, in the order of TripDocument; empty unless the trip is an open issue.",
+            "items": {
+              "$ref": "#/components/schemas/TripDocument"
+            },
+            "type": "array"
           },
           "number": {
             "description": "The trip number; `null` until it is ended.",
@@ -2365,7 +2438,9 @@
           "trailer",
           "measureKind",
           "documents",
-          "calculation"
+          "calculation",
+          "missingDocuments",
+          "issueAcceptance"
         ],
         "type": "object"
       },
@@ -2403,7 +2478,7 @@
         "type": "object"
       },
       "GetDriverHomeResponse": {
-        "description": "What the driver home shows: the driver's name, the trip in progress, the planned trips, the trips the\r\ndriver can repeat and how many trips the driver ended today and in the last seven days.",
+        "description": "What the driver home shows: the driver's name, the trip in progress, the planned trips, the trips the\r\ndriver can repeat, how many trips the driver ended today and in the last seven days and how many still\r\nmiss a required document.",
         "properties": {
           "endedInLastSevenDays": {
             "description": "How many of the driver's ended trips have a day of today or one of the 6\r\n            days before.",
@@ -2455,6 +2530,15 @@
               "$ref": "#/components/schemas/RepeatableTripDto"
             },
             "type": "array"
+          },
+          "tripsMissingDocuments": {
+            "description": "How many of the driver's ended trips, of any age, still miss a required\r\n            document the back office has not accepted.",
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
           }
         },
         "required": [
@@ -2464,7 +2548,8 @@
           "planned",
           "repeatableTrips",
           "endedToday",
-          "endedInLastSevenDays"
+          "endedInLastSevenDays",
+          "tripsMissingDocuments"
         ],
         "type": "object"
       },
@@ -2738,8 +2823,15 @@
         "type": "object"
       },
       "MyTripsResponse": {
-        "description": "The driver's ended trips of the last seven days, without any price.",
+        "description": "The driver's ended trips of the last seven days and the older ones still open, without any price.",
         "properties": {
+          "olderMissingDocuments": {
+            "description": "The driver's ended trips whose day is before those seven days and that\r\n            still miss a required document the back office has not accepted, the oldest first (by day, then by\r\n            number).",
+            "items": {
+              "$ref": "#/components/schemas/MyTripDto"
+            },
+            "type": "array"
+          },
           "today": {
             "description": "The day in Italy the seven days end on.",
             "format": "date",
@@ -2755,7 +2847,8 @@
         },
         "required": [
           "today",
-          "trips"
+          "trips",
+          "olderMissingDocuments"
         ],
         "type": "object"
       },
@@ -5565,6 +5658,14 @@
             }
           },
           {
+            "description": "When `true`, only the ended trips that are open issues, whatever their day, oldest first; no period, mode or sort\r\nis accepted with it.",
+            "in": "query",
+            "name": "issues",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "description": "1-based page number. Optional on the wire; values below 1 are coerced to 1\r\non the setter. Read via int PagedRequest.EffectivePage to get the resolved value\r\n(defaulting to int PagedRequest.DefaultPage when null).",
             "in": "query",
             "name": "page",
@@ -5771,6 +5872,90 @@
               }
             },
             "description": "Not Found"
+          }
+        },
+        "tags": [
+          "Operations.BackOffice"
+        ]
+      }
+    },
+    "/api/operations/backoffice/trips/{tripId}/issue-acceptance": {
+      "post": {
+        "operationId": "AcceptIssue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tripId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptIssueRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
           }
         },
         "tags": [

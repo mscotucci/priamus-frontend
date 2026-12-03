@@ -12,6 +12,7 @@ import { provideTestI18n } from '../../../core/i18n/i18n-testing';
 import { Layout } from '../../../core/layout/layout';
 import { stubModalDialog, stubPopover } from '../../../core/testing/dom-testing';
 import { settle } from '../../../core/testing/interaction-testing';
+import { Toast } from '../../../core/toast/toast';
 import type { TripDetail, TripListItem, TripListResponse } from './backoffice-trips-api';
 import { BackofficeTripsFacade, currentMonth } from './backoffice-trips-facade';
 import { TripList } from './trip-list';
@@ -50,6 +51,7 @@ const item = (overrides: Partial<TripListItem>): TripListItem => ({
   unitPrice: 120,
   total: 422.4,
   nightPriceApplied: false,
+  missingDocuments: [],
   ...overrides,
 });
 
@@ -97,6 +99,7 @@ const response = (
   trips: TripListItem[],
   total = trips.length,
   figures: TripListResponse['figures'] = { trips: 128, customers: 17, amount: 38412.5 },
+  openIssues = 0,
 ): TripListResponse => ({
   trips: {
     data: trips,
@@ -108,6 +111,7 @@ const response = (
     hasPreviousPage: false,
   },
   figures,
+  openIssues,
 });
 
 const inProgress = item({
@@ -141,12 +145,17 @@ const planned = (id: string, daysToExpiry: number): TripListItem =>
     nightPriceApplied: null,
   });
 
+const issue = (id: string, number: number, overrides: Partial<TripListItem> = {}) =>
+  item({ id, number, missingDocuments: ['DeliveryNote'], ...overrides });
+
 const detail = (trip: TripListItem): TripDetail => ({
   ...trip,
   endedOn: trip.day,
   expiresOn: null,
   documents: [],
   calculation: null,
+  missingDocuments: [],
+  issueAcceptance: null,
 });
 
 describe('TripList', () => {
@@ -213,7 +222,7 @@ describe('TripList', () => {
 
   const chip = (element: HTMLElement, label: string) =>
     Array.from(element.querySelectorAll<HTMLButtonElement>('.pt-view')).find(
-      (button) => text(button) === label,
+      (button) => text(button) === label || text(button)?.startsWith(`${label} `),
     )!;
 
   const filterChips = (element: HTMLElement) =>
@@ -230,16 +239,269 @@ describe('TripList', () => {
     return http.expectOne((request) => request.url === URL);
   };
 
-  it('three view chips with no count, "Conclusi" selected on opening', async () => {
+  it('four view chips, "Anomalie" last and with no count at 0, "Conclusi" selected on opening', async () => {
     const fixture = await open();
     const chips = Array.from(el(fixture).querySelectorAll<HTMLButtonElement>('.pt-view'));
 
-    expect(chips.map(text)).toEqual(['Conclusi', 'In corso', 'Da fare']);
+    expect(chips.map(text)).toEqual(['Conclusi', 'In corso', 'Da fare', 'Anomalie']);
     expect(chips.map((button) => button.getAttribute('aria-pressed'))).toEqual([
       'true',
       'false',
       'false',
+      'false',
     ]);
+  });
+
+  it('"Anomalie" is the last chip, in the warning colour, and carries the count of all anomalies', async () => {
+    const fixture = await open(response(ended, 128, undefined, 3));
+    const chips = Array.from(el(fixture).querySelectorAll<HTMLButtonElement>('.pt-view'));
+
+    expect(chips.map(text)).toEqual(['Conclusi', 'In corso', 'Da fare', 'Anomalie 3']);
+    expect(chips[3].classList.contains('pt-view--warn')).toBe(true);
+    expect(text(chips[3].querySelector('.pt-count--warn'))).toBe('3');
+    expect(chips.slice(0, 3).some((button) => button.querySelector('.pt-count') !== null)).toBe(
+      false,
+    );
+  });
+
+  it('the chip has no count when there is no anomaly', async () => {
+    const fixture = await open(response(ended, 128, undefined, 0));
+
+    expect(chip(el(fixture), 'Anomalie').querySelector('.pt-count')).toBeNull();
+    expect(el(fixture).querySelector('.pt-notice--warn')).toBeNull();
+  });
+
+  it('with anomalies a banner over the views says how many and "Mostra anomalie" selects the view', async () => {
+    const fixture = await open(response(ended, 128, undefined, 3));
+    const element = el(fixture);
+    const banner = element.querySelector('main > .pt-notice--warn')!;
+
+    expect(text(banner)).toBe(
+      "3 viaggi conclusi hanno documenti mancanti. Aspetta che l'autista li alleghi, o accetta l'anomalia. Mostra anomalie",
+    );
+    expect(banner.nextElementSibling?.querySelector('.pt-view')).not.toBeNull();
+
+    Array.from(banner.querySelectorAll('button'))
+      .find((button) => text(button) === 'Mostra anomalie')!
+      .click();
+    const request = nextList(fixture);
+
+    expect(params(request)).toMatchObject({ view: 'Ended', issues: 'true' });
+    request.flush(response([], 0, null, 3));
+    await settle(fixture);
+    expect(chip(element, 'Anomalie').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('the banner is in the singular for one anomaly and shows in every view but "Anomalie"', async () => {
+    const fixture = await open(response(ended, 128, undefined, 1));
+    const element = el(fixture);
+
+    expect(text(element.querySelector('main > .pt-notice--warn strong'))).toBe(
+      '1 viaggio concluso ha documenti mancanti.',
+    );
+
+    chip(element, 'In corso').click();
+    nextList(fixture).flush(response([inProgress], 1, null, 1));
+    await settle(fixture);
+    expect(element.querySelector('main > .pt-notice--warn')).not.toBeNull();
+
+    chip(element, 'Da fare').click();
+    nextList(fixture).flush(response([planned('a', 7)], 1, null, 1));
+    await settle(fixture);
+    expect(element.querySelector('main > .pt-notice--warn')).not.toBeNull();
+
+    chip(element, 'Anomalie').click();
+    nextList(fixture).flush(response([issue('i1', 1231)], 1, null, 1));
+    await settle(fixture);
+    expect(element.querySelector('main > .pt-notice--warn')).toBeNull();
+  });
+
+  it('"Anomalie" asks for the oldest first with no period, mode or figures, and lists its columns', async () => {
+    const fixture = await open(response(ended, 128, undefined, 3));
+    const element = el(fixture);
+
+    chip(element, 'Anomalie').click();
+    const request = nextList(fixture);
+    expect(params(request)).toEqual({ view: 'Ended', issues: 'true', page: '1', pageSize: '20' });
+    request.flush(
+      response(
+        [
+          issue('i1', 1231, { missingDocuments: ['DeliveryNote', 'WasteForm'] }),
+          issue('i2', 1254, {
+            day: '2026-11-30',
+            pickup: null,
+            delivery: null,
+            trailer: vehicle('v3', 'XA456ZZ'),
+            missingDocuments: ['DeliverySlip'],
+          }),
+        ],
+        2,
+        null,
+        2,
+      ),
+    );
+    await settle(fixture);
+
+    expect(headers(element)).toEqual([
+      'N.',
+      'Data',
+      'Cliente',
+      'Luoghi',
+      'Autista',
+      'Mezzo',
+      'Manca',
+      'Azioni',
+    ]);
+    expect(rowCells(element, 0)).toEqual([
+      '1231',
+      '27/11',
+      'Edilcave SpA',
+      'Magazzino centrale → Cantiere A14',
+      'M. Di Lauro',
+      'PE-482-WF',
+      'DDT, formulario rifiuti',
+      'Accetta',
+    ]);
+    expect(rowCells(element, 1)[6]).toBe('bolla');
+    expect(rowCells(element, 1)[5]).toBe('PE-482-WF + XA456ZZ');
+    expect(element.querySelector('thead th[aria-sort="ascending"]')?.textContent).toContain('Data');
+    expect(element.querySelector('thead button')).toBeNull();
+    expect(element.querySelector('.pt-stat')).toBeNull();
+    expect(element.querySelector('app-period-menu')).toBeNull();
+    expect(filterChips(element)).toEqual([
+      'Cliente: tutti',
+      'Autista: tutti',
+      'Mezzo: tutti',
+      'Luogo: tutti',
+    ]);
+    expect(element.querySelector('tfoot .pt-num')).toBeNull();
+    expect(text(element.querySelector('tfoot .pt-label'))).toBe('Viaggi 1–2 di 2');
+    expect(element.querySelector('tbody .pt-row--anomaly')).toBeNull();
+    expect(element.querySelector('tbody .pt-pill')).toBeNull();
+    expect(element.querySelector('main > p.pt-muted')).toBeNull();
+  });
+
+  it('the top bar reads "3 anomalie" beside the title, "1 anomalia" for one', async () => {
+    const fixture = await open(response(ended, 128, undefined, 3));
+    const element = el(fixture);
+
+    chip(element, 'Anomalie').click();
+    nextList(fixture).flush(
+      response([issue('i1', 1231), issue('i2', 1232), issue('i3', 1233)], 3, null, 3),
+    );
+    await settle(fixture);
+    expect(text(element.querySelector('.pt-topbar__heading .pt-muted'))).toBe('3 anomalie');
+
+    chip(element, 'Conclusi').click();
+    nextList(fixture).flush(response(ended, 4, undefined, 1));
+    await settle(fixture);
+    chip(element, 'Anomalie').click();
+    nextList(fixture).flush(response([issue('i1', 1231)], 1, null, 1));
+    await settle(fixture);
+    expect(text(element.querySelector('.pt-topbar__heading .pt-muted'))).toBe('1 anomalia');
+  });
+
+  it('the search and the four filters apply to "Anomalie"', async () => {
+    const fixture = await open(response(ended, 128, undefined, 3));
+    const element = el(fixture);
+    chip(element, 'Anomalie').click();
+    nextList(fixture).flush(response([issue('i1', 1231)], 1, null, 3));
+    await settle(fixture);
+
+    const input = element.querySelector<HTMLInputElement>('input[type="search"]')!;
+    input.value = 'carta';
+    input.dispatchEvent(new Event('input'));
+    await new Promise<void>((resolve) => setTimeout(resolve, 350));
+    const request = nextList(fixture);
+
+    expect(params(request)).toMatchObject({ view: 'Ended', issues: 'true', search: 'carta' });
+    expect(params(request)['from']).toBeUndefined();
+    request.flush(response([], 0, null, 3));
+    await settle(fixture);
+  });
+
+  it('"Anomalie" with no anomaly and no search or filter says "Nessuna anomalia"', async () => {
+    const fixture = await open(response(ended, 128, undefined, 0));
+
+    chip(el(fixture), 'Anomalie').click();
+    nextList(fixture).flush(response([], 0, null, 0));
+    await settle(fixture);
+
+    expect(text(el(fixture).querySelector('.pt-empty'))).toBe(
+      'Nessuna anomaliaOgni viaggio concluso ha i documenti richiesti, o la sua anomalia è stata accettata.',
+    );
+    expect(el(fixture).querySelector('table')).toBeNull();
+    expect(chip(el(fixture), 'Anomalie').querySelector('.pt-count')).toBeNull();
+    expect(el(fixture).querySelector('main > .pt-notice--warn')).toBeNull();
+  });
+
+  it('"Anomalie" with a search matching none says "Nessun viaggio trovato"', async () => {
+    const fixture = await open(response(ended, 128, undefined, 3));
+    const element = el(fixture);
+    chip(element, 'Anomalie').click();
+    nextList(fixture).flush(response([issue('i1', 1231)], 1, null, 3));
+    await settle(fixture);
+
+    const input = element.querySelector<HTMLInputElement>('input[type="search"]')!;
+    input.value = 'zzz';
+    input.dispatchEvent(new Event('input'));
+    await new Promise<void>((resolve) => setTimeout(resolve, 350));
+    nextList(fixture).flush(response([], 0, null, 3));
+    await settle(fixture);
+
+    expect(text(element.querySelector('.pt-empty'))).toBe(
+      'Nessun viaggio trovatoProva a cambiare la ricerca o i filtri.',
+    );
+  });
+
+  it('the number of an anomaly opens the drawer and "Accetta" is on the row, described by the customer', async () => {
+    const fixture = await open(response(ended, 128, undefined, 1));
+    const element = el(fixture);
+    chip(element, 'Anomalie').click();
+    nextList(fixture).flush(response([issue('i1', 1231)], 1, null, 1));
+    await settle(fixture);
+
+    const accept = Array.from(element.querySelectorAll<HTMLButtonElement>('tbody .pt-btn')).find(
+      (button) => text(button) === 'Accetta',
+    )!;
+    expect(accept.getAttribute('aria-describedby')).toBe('trip-i1');
+    expect(text(element.querySelector('#trip-i1'))).toBe('Edilcave SpA');
+
+    element.querySelector<HTMLButtonElement>('tbody .pt-link')!.click();
+    TestBed.tick();
+
+    expect(TestBed.inject(BackofficeTripsFacade).openTripId()).toBe('i1');
+    http.expectOne(`${URL}/i1`);
+  });
+
+  it('in "Conclusi" the row of an anomaly is highlighted with a pill under the customer, the others are not', async () => {
+    const fixture = await open(
+      response(
+        [
+          item({ id: 'a', number: 1253 }),
+          item({ id: 'b', number: 1252, missingDocuments: ['WasteForm'] }),
+          item({ id: 'c', number: 1251, missingDocuments: ['DeliveryNote', 'DeliverySlip'] }),
+        ],
+        3,
+        undefined,
+        2,
+      ),
+    );
+    const rows = Array.from(el(fixture).querySelectorAll('tbody tr'));
+
+    expect(rows.map((row) => row.classList.contains('pt-row--anomaly'))).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    expect(rows.map((row) => text(row.querySelector('.pt-pill--warn')) ?? null)).toEqual([
+      null,
+      'Manca un documento',
+      'Mancano 2 documenti',
+    ]);
+    expect(text(rows[1].querySelectorAll('td')[2])).toBe('Edilcave SpAManca un documento');
+    expect(rows[1].querySelector('.pt-btn')).toBeNull();
+    expect(rows[1].querySelector('.pt-link')).not.toBeNull();
   });
 
   it('the top bar says "Operatività", "Viaggi" and the period with the count of the selection', async () => {
@@ -658,6 +920,193 @@ describe('TripList', () => {
     next.click();
 
     expect(params(nextList(fixture))['page']).toBe('2');
+  });
+
+  describe('the acceptance dialog', () => {
+    const inAnomalies = async (count = 2) => {
+      const fixture = await open(response(ended, 128, undefined, count));
+      chip(el(fixture), 'Anomalie').click();
+      nextList(fixture).flush(
+        response(
+          [
+            issue('i1', 1231),
+            issue('i2', 1232, { missingDocuments: ['DeliveryNote', 'WasteForm'] }),
+          ],
+          2,
+          null,
+          count,
+        ),
+      );
+      await settle(fixture);
+      return fixture;
+    };
+
+    const rowAccept = (element: HTMLElement, index: number) =>
+      element
+        .querySelectorAll<HTMLButtonElement>('tbody tr')
+        [index].querySelector<HTMLButtonElement>('.pt-btn')!;
+
+    const dialog = (element: HTMLElement) => element.querySelector('app-accept-issue-dialog');
+
+    const accept = async (fixture: ReturnType<typeof render>, reason: string) => {
+      const input = dialog(el(fixture))!.querySelector<HTMLInputElement>('input')!;
+      input.value = reason;
+      input.dispatchEvent(new Event('input'));
+      await settle(fixture);
+      dialog(el(fixture))!
+        .querySelectorAll<HTMLButtonElement>('.pt-dialog__actions button')[1]
+        .click();
+      await settle(fixture);
+    };
+
+    it('"Accetta" of the row opens the dialog of that trip', async () => {
+      const fixture = await inAnomalies();
+      rowAccept(el(fixture), 1).click();
+      await settle(fixture);
+
+      expect(text(dialog(el(fixture))!.querySelector('.pt-dialog__head .pt-muted'))).toBe(
+        'Viaggio n. 1232 · Edilcave SpA · 27/11',
+      );
+      expect(text(dialog(el(fixture))!.querySelector('form > p'))).toContain(
+        'Mancano il DDT e il formulario rifiuti.',
+      );
+    });
+
+    it('"Accetta" of the drawer opens the same dialog', async () => {
+      const fixture = await inAnomalies();
+      el(fixture).querySelector<HTMLButtonElement>('tbody .pt-link')!.click();
+      TestBed.tick();
+      http
+        .expectOne(`${URL}/i1`)
+        .flush({ ...detail(issue('i1', 1231)), missingDocuments: ['DeliveryNote'] });
+      await settle(fixture);
+      el(fixture)
+        .querySelector<HTMLButtonElement>('app-trip-drawer .pt-notice--warn button')!
+        .click();
+      await settle(fixture);
+
+      expect(text(dialog(el(fixture))!.querySelector('.pt-dialog__head .pt-muted'))).toBe(
+        'Viaggio n. 1231 · Edilcave SpA · 27/11',
+      );
+      expect(text(dialog(el(fixture))!.querySelector('form > p'))).toContain('Manca il DDT.');
+    });
+
+    it('"Annulla" closes the dialog and gives the focus back to the button that opened it', async () => {
+      const fixture = await inAnomalies();
+      const button = rowAccept(el(fixture), 0);
+      button.focus();
+      button.click();
+      await settle(fixture);
+      dialog(el(fixture))!
+        .querySelectorAll<HTMLButtonElement>('.pt-dialog__actions button')[0]
+        .click();
+      await settle(fixture);
+
+      expect(dialog(el(fixture))).toBeNull();
+      expect(document.activeElement).toBe(button);
+      http.expectNone((request) => request.method === 'POST');
+    });
+
+    it('accepting from the row closes the dialog, shows the toast, and the row and the count follow', async () => {
+      const fixture = await inAnomalies();
+      rowAccept(el(fixture), 0).click();
+      await settle(fixture);
+      await accept(fixture, 'DDT ricevuto per mail');
+
+      const post = http.expectOne(`${URL}/i1/issue-acceptance`);
+      expect(post.request.body).toEqual({ reason: 'DDT ricevuto per mail' });
+      post.flush(null, { status: 204, statusText: 'No Content' });
+      await settle(fixture);
+      expect(dialog(el(fixture))).toBeNull();
+      expect(TestBed.inject(Toast).current()).toBe('Documenti mancanti accettati.');
+
+      nextList(fixture).flush(response([issue('i2', 1232)], 1, null, 1));
+      await settle(fixture);
+      expect(el(fixture).querySelectorAll('tbody tr').length).toBe(1);
+      expect(text(chip(el(fixture), 'Anomalie'))).toBe('Anomalie 1');
+      expect(text(el(fixture).querySelector('.pt-topbar__heading .pt-muted'))).toBe('1 anomalia');
+    });
+
+    it('after an acceptance from a row the focus is on the "Anomalie" chip', async () => {
+      const fixture = await inAnomalies();
+      rowAccept(el(fixture), 0).click();
+      await settle(fixture);
+      await accept(fixture, 'DDT ricevuto per mail');
+      http
+        .expectOne(`${URL}/i1/issue-acceptance`)
+        .flush(null, { status: 204, statusText: 'No Content' });
+      await settle(fixture);
+      nextList(fixture).flush(response([issue('i2', 1232)], 1, null, 1));
+      await settle(fixture);
+
+      expect(document.activeElement).toBe(chip(el(fixture), 'Anomalie'));
+    });
+
+    it('accepting from the drawer shows the trip as accepted in the open drawer', async () => {
+      const fixture = await inAnomalies();
+      el(fixture).querySelector<HTMLButtonElement>('tbody .pt-link')!.click();
+      TestBed.tick();
+      const base = { ...detail(issue('i1', 1231)), missingDocuments: ['DeliveryNote' as const] };
+      http.expectOne(`${URL}/i1`).flush(base);
+      await settle(fixture);
+      el(fixture)
+        .querySelector<HTMLButtonElement>('app-trip-drawer .pt-notice--warn button')!
+        .click();
+      await settle(fixture);
+      await accept(fixture, 'Non dovuto');
+
+      http.expectOne(`${URL}/i1/issue-acceptance`).flush(null, { status: 204, statusText: 'No' });
+      await settle(fixture);
+      nextList(fixture).flush(response([issue('i2', 1232)], 1, null, 1));
+      http.expectOne(`${URL}/i1`).flush({
+        ...base,
+        missingDocuments: [],
+        issueAcceptance: {
+          acceptedAt: new Date(2026, 10, 30, 10, 12).toISOString(),
+          acceptedBy: 'm.rossi',
+          reason: 'Non dovuto',
+        },
+      });
+      await settle(fixture);
+
+      expect(dialog(el(fixture))).toBeNull();
+      expect(text(el(fixture).querySelector('app-trip-drawer .pt-notice--info p'))).toBe(
+        'Documenti mancanti accettati da m.rossi il 30/11 alle 10:12.',
+      );
+      expect(el(fixture).querySelector('app-trip-drawer .pt-notice--warn')).toBeNull();
+    });
+
+    it('a refusal stays in the dialog, and the list and the open drawer are read again', async () => {
+      const fixture = await inAnomalies();
+      el(fixture).querySelector<HTMLButtonElement>('tbody .pt-link')!.click();
+      TestBed.tick();
+      const base = { ...detail(issue('i1', 1231)), missingDocuments: ['DeliveryNote' as const] };
+      http.expectOne(`${URL}/i1`).flush(base);
+      await settle(fixture);
+      el(fixture)
+        .querySelector<HTMLButtonElement>('app-trip-drawer .pt-notice--warn button')!
+        .click();
+      await settle(fixture);
+      await accept(fixture, 'ok');
+
+      http.expectOne(`${URL}/i1/issue-acceptance`).flush(
+        {
+          status: 422,
+          errorCode: 'Operations.Issue.NothingMissing',
+          detail: 'Il viaggio non ha più documenti mancanti.',
+        },
+        { status: 422, statusText: 'Unprocessable' },
+      );
+      await settle(fixture);
+
+      expect(text(dialog(el(fixture))!.querySelector('app-notice'))).toBe(
+        'Il viaggio non ha più documenti mancanti.',
+      );
+      nextList(fixture).flush(response([issue('i2', 1232)], 1, null, 1));
+      http.expectOne(`${URL}/i1`).flush({ ...base, missingDocuments: [] });
+      await settle(fixture);
+      expect(text(chip(el(fixture), 'Anomalie'))).toBe('Anomalie 1');
+    });
   });
 });
 

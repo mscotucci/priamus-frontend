@@ -119,6 +119,23 @@
         </div>
       </section>
     }
+    @if (facade.tripsMissingDocuments(); as missing) {
+      <a
+        class="pt-notice pt-notice--warn flex items-center gap-3 no-underline"
+        routerLink="my-trips"
+      >
+        <app-icon name="alert" />
+        <span class="flex-1"
+          ><strong>{{
+            (missing === 1
+              ? 'driver.home.missingDocuments.one'
+              : 'driver.home.missingDocuments.many'
+            ) | translate: { count: missing }
+          }}</strong></span
+        >
+        <app-icon name="chevron-right" />
+      </a>
+    }
     <a class="pt-action" routerLink="new-trip">
       <span class="pt-action__tile"><app-icon name="plus" size="lg" /></span>
       <span class="flex-1"

@@ -71,6 +71,8 @@ const ended: TripDetail = {
   measureKind: 'StartAndEnd',
   documents: [],
   calculation,
+  missingDocuments: [],
+  issueAcceptance: null,
 };
 
 const inProgress: TripDetail = {
@@ -184,6 +186,124 @@ describe('TripDrawer', () => {
     );
     // the saved calculation is all it reads: no other request than the trip's own
     http.verify();
+  });
+
+  describe('the missing documents of an ended trip', () => {
+    const anomaly = (missingDocuments: TripDetail['missingDocuments']): TripDetail => ({
+      ...ended,
+      missingDocuments,
+    });
+
+    it.each([
+      [
+        ['WasteForm'],
+        "Manca il formulario rifiuti. L'autista può ancora allegarlo; se non arriverà, accetta.",
+      ],
+      [
+        ['DeliveryNote', 'WasteForm'],
+        "Mancano il DDT e il formulario rifiuti. L'autista può ancora allegarli; se non arriveranno, accetta.",
+      ],
+      [['DeliveryNote'], "Manca il DDT. L'autista può ancora allegarlo; se non arriverà, accetta."],
+      [
+        ['DeliverySlip'],
+        "Manca la bolla. L'autista può ancora allegarlo; se non arriverà, accetta.",
+      ],
+      [
+        ['DeliveryNote', 'DeliverySlip', 'WasteForm'],
+        "Mancano il DDT, la bolla e il formulario rifiuti. L'autista può ancora allegarli; se non arriveranno, accetta.",
+      ],
+    ] as [TripDetail['missingDocuments'], string][])(
+      '%j opens the documents with a warning notice and "Accetta"',
+      async (missing, sentence) => {
+        const fixture = await open(anomaly(missing));
+        const notice = el(fixture).querySelector('.pt-notice--warn')!;
+
+        expect(text(notice.querySelector('p'))).toBe(sentence);
+        expect(text(notice.querySelector('button'))).toBe('Accetta');
+        expect(el(fixture).querySelector('.pt-notice--info')).toBeNull();
+      },
+    );
+
+    it('"Accetta" asks the page to open the dialog', async () => {
+      const fixture = await open(anomaly(['WasteForm']));
+      let asked = 0;
+      fixture.componentInstance.acceptRequested.subscribe(() => asked++);
+
+      el(fixture).querySelector<HTMLButtonElement>('.pt-notice--warn button')!.click();
+
+      expect(asked).toBe(1);
+    });
+
+    it('the only button of the drawer body is "Accetta"', async () => {
+      const fixture = await open(anomaly(['WasteForm']));
+
+      expect(Array.from(el(fixture).querySelectorAll('.pt-drawer__body button')).map(text)).toEqual(
+        ['Accetta'],
+      );
+    });
+
+    it('no notice and no button for a trip that misses nothing', async () => {
+      const fixture = await open(ended);
+
+      expect(el(fixture).querySelector('.pt-notice')).toBeNull();
+      expect(el(fixture).querySelector('.pt-drawer__body button')).toBeNull();
+    });
+
+    it('the notices and the timeline of the drawer say "documenti mancanti", never "anomalia"', async () => {
+      const opened = await open(anomaly(['WasteForm']));
+      const openText = text(el(opened).querySelector('.pt-drawer__body'))!;
+      expect(openText).toContain('Manca il formulario rifiuti');
+      expect(openText.toLowerCase()).not.toContain('anomali');
+      opened.destroy();
+      document.body.innerHTML = '';
+      TestBed.inject(BackofficeTripsFacade).closeTrip();
+
+      const accepted = await open({
+        ...ended,
+        id: 't9',
+        issueAcceptance: {
+          acceptedAt: new Date(2026, 10, 30, 10, 12).toISOString(),
+          acceptedBy: 'm.rossi',
+          reason: 'ok',
+        },
+      });
+      const acceptedText = text(el(accepted).querySelector('.pt-drawer__body'))!;
+      expect(acceptedText.match(/Documenti mancanti accettati/g)).toHaveLength(2);
+      expect(acceptedText.toLowerCase()).not.toContain('anomali');
+    });
+
+    it('an accepted trip shows who, when and why, with no action, and the timeline line', async () => {
+      const acceptedAt = new Date(2026, 10, 30, 10, 12).toISOString();
+      const fixture = await open({
+        ...ended,
+        documents: [
+          { document: 'DeliveryNote', required: true, attachments: [] },
+          { document: 'WasteForm', required: true, attachments: [] },
+        ],
+        issueAcceptance: {
+          acceptedAt,
+          acceptedBy: 'm.rossi',
+          reason: 'DDT ricevuto per mail dal cliente',
+        },
+      });
+      const element = el(fixture);
+      const notice = element.querySelector('.pt-notice--info')!;
+
+      expect(Array.from(notice.querySelectorAll('p')).map(text)).toEqual([
+        'Documenti mancanti accettati da m.rossi il 30/11 alle 10:12.',
+        'Motivo: DDT ricevuto per mail dal cliente',
+      ]);
+      expect(text(notice.querySelector('.pt-mono'))).toBe('m.rossi');
+      expect(notice.querySelector('button')).toBeNull();
+      expect(element.querySelector('.pt-notice--warn')).toBeNull();
+      expect(Array.from(element.querySelectorAll('.pt-pill--warn')).map(text)).toEqual([
+        'Richiesto · mancante',
+        'Richiesto · mancante',
+      ]);
+      expect(timeline(element).slice(-1)).toEqual([
+        ['Documenti mancanti accettati', '30/11 10:12 · m.rossi'],
+      ]);
+    });
   });
 
   it('names the rate of a place and the pickup and delivery of a trip', async () => {

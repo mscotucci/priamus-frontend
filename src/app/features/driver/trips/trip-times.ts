@@ -25,6 +25,15 @@ export function dayKind(day: string, today: string): DayKind {
   return day === today ? 'today' : day === yesterdayOf(today) ? 'yesterday' : 'other';
 }
 
+/**
+ * The day is before the seven days of "I miei viaggi": today and the six days before it. `today` is the
+ * device clock's day, taken as the Italian day the server uses.
+ */
+export function isOlderThanSevenDays(day: string, today: string): boolean {
+  const [year, month, date] = today.split('-').map(Number);
+  return day < dayOf(new Date(year, month - 1, date - 6));
+}
+
 /** What the time and measure fields hold as typed: native times and whole-number text. */
 export interface MeasureDraft {
   /** The trip's start time, read from the trip (not typed on the end page), for the "end equal to start" check. */

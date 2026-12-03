@@ -4,6 +4,25 @@
   [line]="line()"
 />
 <main class="pt-page flex flex-col gap-4">
+  @if (!issues() && facade.openIssues() > 0) {
+    <div class="pt-notice pt-notice--warn flex flex-wrap items-center gap-3">
+      <app-icon name="alert" />
+      <p class="m-0 flex-1">
+        <strong>{{
+          (facade.openIssues() === 1 ? 'trips.list.banner.one' : 'trips.list.banner.other')
+            | translate: { count: facade.openIssues() }
+        }}</strong>
+        {{ 'trips.list.banner.hint' | translate }}
+      </p>
+      <button
+        type="button"
+        class="pt-btn pt-btn--sm pt-btn--warn"
+        (click)="facade.setView('Issues')"
+      >
+        {{ 'trips.list.banner.show' | translate }}
+      </button>
+    </div>
+  }
   <div class="flex flex-wrap items-center gap-2">
     <span class="pt-label">{{ 'trips.list.views' | translate }}</span>
     @for (item of views; track item.view) {
@@ -16,6 +35,18 @@
         {{ item.key | translate }}
       </button>
     }
+    <button
+      #issuesView
+      type="button"
+      class="pt-view pt-view--warn"
+      [attr.aria-pressed]="issues()"
+      (click)="facade.setView('Issues')"
+    >
+      {{ 'trips.list.view.issues' | translate }}
+      @if (facade.openIssues() > 0) {
+        <span class="pt-count pt-count--warn">{{ facade.openIssues() }}</span>
+      }
+    </button>
   </div>
   @if (figures(); as figures) {
     <div class="grid gap-4 sm:grid-cols-3">
@@ -117,9 +148,15 @@
     }
   </div>
 
-  <ng-template #parties let-trip>
+  <ng-template #parties let-trip let-pill="pill">
     <td class="pt-text" [id]="'trip-' + trip.id">
       <strong>{{ trip.customer.companyName }}</strong>
+      @if (pill && trip.missingDocuments.length > 0) {
+        <br /><span class="pt-pill pt-pill--warn">{{
+          (trip.missingDocuments.length === 1 ? 'trips.list.pill.one' : 'trips.list.pill.other')
+            | translate: { count: trip.missingDocuments.length }
+        }}</span>
+      }
     </td>
     @if (places(trip); as places) {
       <td class="pt-text">{{ places }}</td>
@@ -151,10 +188,16 @@
         {{ 'common.actions.retry' | translate }}
       </button>
     </app-notice>
+  } @else if (facade.total() === 0 && issues() && !narrowed()) {
+    <div class="pt-card pt-empty">
+      <p class="pt-title">{{ 'trips.list.issues.empty.title' | translate }}</p>
+      <p class="pt-muted">{{ 'trips.list.issues.empty.hint' | translate }}</p>
+    </div>
   } @else if (facade.total() === 0) {
     <div class="pt-card pt-empty">
       <p class="pt-title">{{ 'trips.list.empty.title' | translate }}</p>
-      <p class="pt-muted">{{ 'trips.list.empty.hint' | translate }}</p>
+      @let hint = issues() ? 'trips.list.issues.empty.narrowed' : 'trips.list.empty.hint';
+      <p class="pt-muted">{{ hint | translate }}</p>
     </div>
   } @else {
     <div class="pt-table-wrap">
@@ -225,7 +268,7 @@
             </thead>
             <tbody>
               @for (trip of facade.trips(); track trip.id) {
-                <tr>
+                <tr [class.pt-row--anomaly]="trip.missingDocuments.length > 0">
                   <td class="pt-num">
                     <button
                       type="button"
@@ -239,7 +282,7 @@
                   <td class="pt-code">{{ trip.day | date: 'dd/MM' }}</td>
                   <ng-container
                     [ngTemplateOutlet]="parties"
-                    [ngTemplateOutletContext]="{ $implicit: trip }"
+                    [ngTemplateOutletContext]="{ $implicit: trip, pill: true }"
                   />
                   <td class="pt-num">{{ quantity(trip) }}</td>
                   <td class="pt-num pt-text">
@@ -263,6 +306,67 @@
               </tr>
               <tr>
                 <td colspan="9">
+                  <app-paging
+                    [page]="facade.page()"
+                    [pageSize]="pageSize"
+                    [total]="facade.total()"
+                    rangeKey="trips.list.range"
+                    (pageChange)="facade.setPage($event)"
+                  />
+                </td>
+              </tr>
+            </tfoot>
+          }
+          @case ('Issues') {
+            <thead>
+              <tr>
+                <th scope="col" class="pt-num">{{ 'trips.list.column.number' | translate }}</th>
+                <th scope="col" aria-sort="ascending">{{ 'trips.list.column.day' | translate }}</th>
+                <th scope="col">{{ 'trips.list.column.customer' | translate }}</th>
+                <th scope="col">{{ 'trips.list.column.places' | translate }}</th>
+                <th scope="col">{{ 'trips.list.column.driver' | translate }}</th>
+                <th scope="col">{{ 'trips.list.column.vehicle' | translate }}</th>
+                <th scope="col">{{ 'trips.list.column.missing' | translate }}</th>
+                <th scope="col">
+                  <span class="sr-only">{{ 'trips.list.column.actions' | translate }}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (trip of facade.trips(); track trip.id) {
+                <tr>
+                  <td class="pt-num">
+                    <button
+                      type="button"
+                      class="pt-link"
+                      [attr.aria-describedby]="'trip-' + trip.id"
+                      (click)="facade.openTrip(trip.id)"
+                    >
+                      {{ trip.number }}
+                    </button>
+                  </td>
+                  <td class="pt-code">{{ trip.day | date: 'dd/MM' }}</td>
+                  <ng-container
+                    [ngTemplateOutlet]="parties"
+                    [ngTemplateOutletContext]="{ $implicit: trip }"
+                  />
+                  <td class="pt-text">{{ missing(trip) }}</td>
+                  <td class="text-right">
+                    <button
+                      type="button"
+                      class="pt-btn pt-btn--outline pt-btn--sm"
+                      [attr.aria-describedby]="'trip-' + trip.id"
+                      (click)="accept(trip)"
+                    >
+                      {{ 'trips.list.accept' | translate }}
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="8">
                   <app-paging
                     [page]="facade.page()"
                     [pageSize]="pageSize"
@@ -395,5 +499,8 @@
   }
 </main>
 @if (facade.openTripId() !== null) {
-  <app-trip-drawer />
+  <app-trip-drawer (acceptRequested)="acceptOpenTrip()" />
+}
+@if (acceptTarget(); as target) {
+  <app-accept-issue-dialog [target]="target" (closed)="acceptClosed($event)" />
 }

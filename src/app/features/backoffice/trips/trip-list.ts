@@ -3,9 +3,14 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
+  Injector,
   LOCALE_ID,
+  afterNextRender,
   computed,
   inject,
+  signal,
+  viewChild,
 } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Topbar } from '../../../core/layout/topbar';
@@ -22,9 +27,18 @@ import {
   formatKilograms,
   formatKilometres,
 } from '../customers/contract-labels';
-import { PAGE_SIZE, SortColumn, TripListItem, TripMode, TripView } from './backoffice-trips-api';
+import {
+  PAGE_SIZE,
+  SortColumn,
+  TripDetail,
+  TripListItem,
+  TripMode,
+  TripView,
+} from './backoffice-trips-api';
 import { BackofficeTripsFacade } from './backoffice-trips-facade';
+import { AcceptIssueDialog, IssueTarget } from './accept-issue-dialog';
 import { TripDrawer } from './trip-drawer';
+import { missingColumnText } from './trip-issue-texts';
 
 const SEARCH_DELAY_MS = 300;
 
@@ -50,6 +64,7 @@ const PRICING_KEY: Record<TripMode, string> = {
     SearchFilterMenu,
     PeriodMenu,
     TripDrawer,
+    AcceptIssueDialog,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-1 flex-col' },
@@ -59,7 +74,12 @@ export class TripList {
   protected readonly facade = inject(BackofficeTripsFacade);
   private readonly translate = inject(TranslateService);
   private readonly locale = inject(LOCALE_ID);
+  private readonly injector = inject(Injector);
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** The trip being accepted; `fromRow` tells the dialog was opened from a row, whose button is gone once accepted. */
+  protected readonly acceptTarget = signal<(IssueTarget & { fromRow: boolean }) | null>(null);
+  private readonly issuesView = viewChild.required<ElementRef<HTMLButtonElement>>('issuesView');
 
   protected readonly pageSize = PAGE_SIZE;
   protected readonly today = isoDay(new Date());
@@ -76,6 +96,16 @@ export class TripList {
   ];
 
   protected readonly ended = computed(() => this.facade.view() === 'Ended');
+  protected readonly issues = computed(() => this.facade.view() === 'Issues');
+  /** Search or a registry filter is set: an empty answer then means "nothing matches", not "no anomaly". */
+  protected readonly narrowed = computed(
+    () =>
+      this.facade.search() !== '' ||
+      this.facade.customer() !== null ||
+      this.facade.driver() !== null ||
+      this.facade.vehicle() !== null ||
+      this.facade.location() !== null,
+  );
   protected readonly figures = computed(() => (this.ended() ? this.facade.figures() : null));
 
   /** "Novembre 2026" for a whole calendar month, otherwise "dd/MM/yyyy – dd/MM/yyyy". */
@@ -109,9 +139,19 @@ export class TripList {
     ),
   );
 
+  protected readonly issuesCount = computed(() =>
+    this.translate.instant(
+      this.facade.total() === 1 ? 'trips.list.issues.count.one' : 'trips.list.issues.count.other',
+      { count: this.facade.total() },
+    ),
+  );
+
   protected readonly line = computed(() => {
     if (!this.facade.loaded()) {
       return undefined;
+    }
+    if (this.issues()) {
+      return this.issuesCount();
     }
     return this.ended()
       ? this.translate.instant('trips.list.line', {
@@ -139,6 +179,44 @@ export class TripList {
   /** "M. Di Lauro": the initial and the surname. */
   protected driverName(trip: TripListItem): string {
     return `${trip.driver.firstName.charAt(0)}. ${trip.driver.lastName}`;
+  }
+
+  /** The column "Manca": the required documents the trip has no attachment for. */
+  protected missing(trip: TripListItem): string {
+    return missingColumnText(trip.missingDocuments, (key, params) =>
+      this.translate.instant(key, params),
+    );
+  }
+
+  protected accept(trip: TripListItem): void {
+    this.openAcceptance(trip, true);
+  }
+
+  protected acceptOpenTrip(): void {
+    const trip = this.facade.trip();
+    if (trip !== null) {
+      this.openAcceptance(trip, false);
+    }
+  }
+
+  private openAcceptance(trip: TripListItem | TripDetail, fromRow: boolean): void {
+    this.acceptTarget.set({
+      id: trip.id,
+      number: trip.number,
+      customer: trip.customer.companyName,
+      day: trip.day,
+      missingDocuments: trip.missingDocuments,
+      fromRow,
+    });
+  }
+
+  protected acceptClosed(accepted: boolean): void {
+    const fromRow = this.acceptTarget()?.fromRow ?? false;
+    this.acceptTarget.set(null);
+    if (accepted && fromRow) {
+      // the row is going: the focus goes to the view chip, which stays (after the dialog gave it back)
+      afterNextRender(() => this.issuesView().nativeElement.focus(), { injector: this.injector });
+    }
   }
 
   /** "Pickup → Delivery", the one that is there, or null when the trip names no place. */

@@ -8,7 +8,7 @@ import {
 import localeIt from '@angular/common/locales/it';
 import { Component, LOCALE_ID, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { CurrentUser } from '../../../core/auth/auth-api';
@@ -84,6 +84,7 @@ const routes = [
     component: Trips,
     children: [
       { path: '', component: HomeStub },
+      { path: 'my-trips', component: HomeStub },
       { path: 'trips/:tripId/documents', component: DocumentsPage },
     ],
   },
@@ -607,6 +608,52 @@ describe('DocumentsPage', () => {
       expect(cards()).toHaveLength(0);
       expect(text(element.querySelector('main app-notice'))).toContain('non esiste più');
       expect(element.querySelector('main a[href="/driver"]')).not.toBeNull();
+    });
+
+    describe('the last document of an ended trip', () => {
+      const endedOn = (day: string): TripDocuments =>
+        documents({ trip: { ...trip, state: 'Ended', day, end: '09:35:00', number: 1231 } });
+      const facadeOf = () => harness.routeDebugElement!.injector.get(TripsFacade);
+      const attachLast = async () => {
+        await choose('Bolla', pdf());
+        put().flush(null, { status: 201, statusText: 'Created' });
+        await settle(fixture());
+        http.expectOne(DOCUMENTS_URL).flush(null, { status: 404, statusText: 'x' });
+        await settle(fixture());
+      };
+
+      it('older than the 7 days, goes back to "I miei viaggi" with the number of the trip once it is gone', async () => {
+        await open(endedOn('2026-11-19'));
+
+        await attachLast();
+
+        await settle(fixture());
+        expect(TestBed.inject(Router).url).toBe('/driver/my-trips');
+        expect(facadeOf().takeCompleted()).toBe(1231);
+      });
+
+      it('ended within the 7 days, stays on the page with the unknown-trip notice', async () => {
+        await open(endedOn('2026-11-22'));
+
+        await attachLast();
+
+        expect(TestBed.inject(Router).url).toBe('/driver/trips/t1/documents');
+        expect(facadeOf().takeCompleted()).toBeNull();
+        expect(text(element.querySelector('main app-notice'))).toContain('non esiste più');
+      });
+
+      it('older than the 7 days, stays on the page while the reload still finds the trip', async () => {
+        await open(endedOn('2026-11-19'));
+
+        await choose('Bolla', pdf());
+        put().flush(null, { status: 201, statusText: 'Created' });
+        await settle(fixture());
+        http.expectOne(DOCUMENTS_URL).flush(endedOn('2026-11-19'));
+        await settle(fixture());
+
+        expect(TestBed.inject(Router).url).toBe('/driver/trips/t1/documents');
+        expect(facadeOf().takeCompleted()).toBeNull();
+      });
     });
 
     it('a send that fails otherwise shows the generic notice under the card', async () => {

@@ -1,10 +1,14 @@
 import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
-import { Injectable, computed, inject, linkedSignal, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, linkedSignal, signal } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { toApiError } from '../../../core/api/api-error';
+import { Toast } from '../../../core/toast/toast';
 import type { Period } from '../../../shared/components/period-menu/period-menu';
 import type { SearchFilterOption } from '../../../shared/components/search-filter-menu/search-filter-menu';
 import { monthDays } from '../../../shared/dates/day';
 import {
+  AcceptIssueRequest,
   BackofficeTripsApi,
   CustomerOptionsPage,
   DriverOptionsPage,
@@ -23,6 +27,15 @@ import {
 import { customerOption, driverOption, locationOption, vehicleOption } from './trip-filters';
 
 const NOT_FOUND = 404;
+const UNPROCESSABLE = 422;
+
+/**
+ * What accepting the missing documents of a trip came to, told by status: `done`; `refused` (422: the
+ * trip has nothing missing any more or was already accepted, with the server's text); `missing` (404:
+ * the trip is gone or not ended); `failed` (anything else).
+ */
+export type AcceptIssueOutcome =
+  { kind: 'done' } | { kind: 'refused'; detail: string } | { kind: 'missing' } | { kind: 'failed' };
 
 /** The registry is read for a filter menu only once something is searched: never the whole list. */
 const optionsSearch = (search: string): string | null => search.trim() || null;
@@ -34,6 +47,8 @@ export const currentMonth = (now: Date = new Date()): Period => monthDays(now);
 export class BackofficeTripsFacade {
   private readonly api = inject(BackofficeTripsApi);
   private readonly http = inject(HttpClient);
+  private readonly toast = inject(Toast);
+  private readonly translate = inject(TranslateService);
 
   private readonly viewState = signal<TripView>('Ended');
   private readonly periodState = signal<Period>(currentMonth());
@@ -75,6 +90,8 @@ export class BackofficeTripsFacade {
   }));
 
   private readonly listNeeded = signal(false);
+  /** An acceptance (done, refused or trip gone) reloaded the list: if its page came back empty, the list shrank and goes back one page. */
+  private readonly backIfEmpty = signal(false);
   private readonly listResource = httpResource<TripListResponse>(() =>
     this.listNeeded() ? this.api.list(this.query()) : undefined,
   );
@@ -106,6 +123,14 @@ export class BackofficeTripsFacade {
   /** The rows on screen stay while the list is read again. */
   readonly reloading = computed(() => this.shown() !== undefined && this.listResource.isLoading());
   readonly failed = computed(() => this.listResource.status() === 'error');
+  /**
+   * How many anomalies there are, whatever the view, period, filter or search: the last count the list
+   * answered, kept while another view is read; 0 until a list is read.
+   */
+  readonly openIssues = linkedSignal<number | undefined, number>({
+    source: () => (this.listResource.hasValue() ? this.listResource.value().openIssues : undefined),
+    computation: (count, previous) => count ?? previous?.value ?? 0,
+  });
 
   private readonly tripId = signal<string | null>(null);
   private readonly tripResource = httpResource<TripDetail>(() => {
@@ -182,6 +207,23 @@ export class BackofficeTripsFacade {
   readonly vehicleOptionsFailed = computed(() => this.vehicleResource.status() === 'error');
   readonly locationOptionsFailed = computed(() => this.locationResource.status() === 'error');
 
+  constructor() {
+    effect(() => {
+      const status = this.listResource.status();
+      if (!this.backIfEmpty() || (status !== 'resolved' && status !== 'error')) {
+        return;
+      }
+      this.backIfEmpty.set(false);
+      if (
+        status === 'resolved' &&
+        this.pageState() > 1 &&
+        this.listResource.value()?.trips.data.length === 0
+      ) {
+        this.pageState.update((page) => page - 1);
+      }
+    });
+  }
+
   /** The list page asks for the list; until then it is not read. */
   loadList(): void {
     this.listNeeded.set(true);
@@ -193,6 +235,29 @@ export class BackofficeTripsFacade {
 
   reloadTrip(): void {
     this.tripResource.reload();
+  }
+
+  /** Accepts the missing documents of a trip with the reason; the list and an open trip are read again. */
+  async acceptIssue(tripId: string, reason: string): Promise<AcceptIssueOutcome> {
+    const body: AcceptIssueRequest = { reason };
+    let outcome: AcceptIssueOutcome;
+    try {
+      await firstValueFrom(this.http.post<void>(this.api.acceptIssue(tripId), body));
+      outcome = { kind: 'done' };
+    } catch (error) {
+      outcome = acceptIssueOutcomeOf(error);
+    }
+    if (outcome.kind === 'done') {
+      this.toast.success(this.translate.instant('trips.issue.dialog.done'));
+    }
+    if (outcome.kind !== 'failed') {
+      this.backIfEmpty.set(true);
+      this.reload();
+      if (this.tripId() !== null) {
+        this.reloadTrip();
+      }
+    }
+    return outcome;
   }
 
   setView(view: TripView): void {
@@ -279,4 +344,17 @@ export class BackofficeTripsFacade {
       this.http.get(this.api.attachmentFile(tripId, attachmentId), { responseType: 'blob' }),
     );
   }
+}
+
+function acceptIssueOutcomeOf(error: unknown): AcceptIssueOutcome {
+  if (!(error instanceof HttpErrorResponse)) {
+    return { kind: 'failed' };
+  }
+  if (error.status === NOT_FOUND) {
+    return { kind: 'missing' };
+  }
+  const api = toApiError(error);
+  return error.status === UNPROCESSABLE && api.kind === 'domain' && api.detail !== null
+    ? { kind: 'refused', detail: api.detail }
+    : { kind: 'failed' };
 }

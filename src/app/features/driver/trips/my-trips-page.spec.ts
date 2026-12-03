@@ -15,6 +15,7 @@ import { settle } from '../../../core/testing/interaction-testing';
 import { MyTripsPage } from './my-trips-page';
 import { Trips } from './trips';
 import type { MyTrips, Trip } from './trips-api';
+import { TripsFacade } from './trips-facade';
 
 registerLocaleData(localeIt);
 
@@ -137,6 +138,7 @@ describe('MyTripsPage', () => {
       }),
       ended('d', 1240, '2026-11-25', { start: '08:00:00', end: '08:45:00' }),
     ],
+    olderMissingDocuments: [],
   };
 
   it('shows the bar with the back arrow and the title, then the intro', async () => {
@@ -227,7 +229,7 @@ describe('MyTripsPage', () => {
   });
 
   it('says there is nothing to show when no trip ended in the last 7 days', async () => {
-    const element = await open({ today: '2026-11-27', trips: [] });
+    const element = await open({ today: '2026-11-27', trips: [], olderMissingDocuments: [] });
 
     expect(text(element.querySelector('.pt-empty .pt-title'))).toBe(
       'Nessun viaggio concluso negli ultimi 7 giorni',
@@ -236,6 +238,100 @@ describe('MyTripsPage', () => {
       'I viaggi compaiono qui quando li termini.',
     );
     expect(element.querySelector('h2')).toBeNull();
+  });
+
+  describe('the older trips that miss a document', () => {
+    const OLDER: MyTrips = {
+      ...PAGE,
+      olderMissingDocuments: [
+        {
+          missingDocuments: 2,
+          trip: tripOf('o1', 1231, '2026-11-19', { kilograms: 9800, start: '08:10:00' }),
+        },
+        { missingDocuments: 1, trip: tripOf('o2', 1233, '2026-11-20', {}) },
+      ],
+    };
+
+    it('lists them first, over the days, oldest first, under their line, with number and day, the pill and the link to their documents', async () => {
+      const element = await open(OLDER);
+
+      const sections = Array.from(element.querySelectorAll('main section'));
+      expect(text(sections[0].querySelector('h2'))).toBe('Documenti mancanti');
+      expect(text(sections[0].querySelector('p'))).toBe(
+        'Viaggi più vecchi a cui manca un documento richiesto.',
+      );
+      const cards = Array.from(sections[0].querySelectorAll('a.pt-card'));
+      expect(cards.map((card) => text(card.querySelector('.pt-muted.shrink-0')))).toEqual([
+        'n. 1231 · 19/11',
+        'n. 1233 · 20/11',
+      ]);
+      expect(cards.map((card) => text(card.querySelector('.pt-pill--warn')))).toEqual([
+        'Mancano 2 documenti',
+        'Manca un documento',
+      ]);
+      expect(cards[0].getAttribute('href')).toBe('/driver/trips/o1/documents');
+      expect(cards[0].querySelector('.pt-tile--warn')).not.toBeNull();
+      expect(text(sections[1].querySelector('h2'))).toBe('Oggi, venerdì 27 novembre');
+    });
+
+    it('shows no section without such a trip', async () => {
+      const element = await open(PAGE);
+
+      expect(text(element.querySelector('main section h2'))).not.toBe('Documenti mancanti');
+    });
+
+    it('shows the empty state only with no trip in the 7 days and no older one', async () => {
+      const element = await open({ ...OLDER, trips: [] });
+
+      expect(element.querySelector('.pt-empty')).toBeNull();
+      expect(text(element.querySelector('main section h2'))).toBe('Documenti mancanti');
+    });
+
+    it('reaches the page "Documenti" of an old open trip from its card', async () => {
+      const element = await open(OLDER);
+
+      expect(element.querySelector('main section a.pt-card')?.getAttribute('href')).toBe(
+        '/driver/trips/o1/documents',
+      );
+    });
+
+    it('a trip no longer in the response has no card and no link', async () => {
+      const element = await open({
+        ...OLDER,
+        olderMissingDocuments: [OLDER.olderMissingDocuments[1]],
+      });
+
+      expect(element.querySelector('a[href="/driver/trips/o1/documents"]')).toBeNull();
+    });
+
+    it('says nothing of an anomaly or an acceptance', async () => {
+      const element = await open(OLDER);
+
+      expect(text(element)).not.toMatch(/anomali|accettat/i);
+    });
+  });
+
+  describe('the notice after the last document of an old trip', () => {
+    it('says that the documents of the trip are complete, and shows the page as it is', async () => {
+      const harness = await RouterTestingHarness.create('/driver');
+      await harness.routeDebugElement!.injector.get(TripsFacade).completeOldTrip(1231);
+      harness.detectChanges();
+      http.expectOne(URL).flush(PAGE);
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+      const element = harness.routeNativeElement as HTMLElement;
+
+      expect(text(element.querySelector('main > .pt-notice--success'))).toBe(
+        'Documenti del viaggio n. 1231 completi.',
+      );
+      expect(element.querySelectorAll('main section')).toHaveLength(3);
+    });
+
+    it('shows no notice when the page is opened another way', async () => {
+      const element = await open(PAGE);
+
+      expect(element.querySelector('.pt-notice--success')).toBeNull();
+    });
   });
 
   it('shows the spinner while loading', async () => {

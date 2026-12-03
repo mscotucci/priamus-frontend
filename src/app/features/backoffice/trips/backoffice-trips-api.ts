@@ -4,12 +4,14 @@ import type { components } from '../../../core/api/generated/api-types';
 
 type Schemas = components['schemas'];
 
-export type TripView = Schemas['TripState'];
+/** The three states of a trip and the anomalies: the ended trips that miss a required document. */
+export type TripView = Schemas['TripState'] | 'Issues';
 export type TripMode = NonNullable<Schemas['TripMeasureKind']>;
 export type TripListResponse = Schemas['BackOfficeTripListResponse'];
 export type TripListItem = Schemas['BackOfficeTripListItemDto'];
 export type TripFigures = Schemas['BackOfficeTripFigures'];
 export type TripDetail = Schemas['GetBackOfficeTripResponse'];
+export type AcceptIssueRequest = Schemas['AcceptIssueRequest'];
 export type TripAttachmentItem = Schemas['TripAttachmentDto'];
 export type CustomerOptionItem = Schemas['CustomerListItemDto'];
 export type DriverOptionItem = Schemas['DriverListItemDto'];
@@ -45,13 +47,19 @@ const URL = '/api/operations/backoffice/trips';
 
 @Injectable({ providedIn: 'root' })
 export class BackofficeTripsApi {
-  /** Period, mode and order belong to the ended view only; the other views never send them. */
+  /**
+   * Period, mode and order belong to the ended view only; the other views never send them. The view
+   * "Anomalie" is the ended view with `issues=true` and with none of them.
+   */
   list(query: TripsQuery): HttpResourceRequest {
-    const params: Record<string, string | number> = {
-      view: query.view,
+    const params: Record<string, string | number | boolean> = {
+      view: query.view === 'Issues' ? 'Ended' : query.view,
       page: query.page,
       pageSize: PAGE_SIZE,
     };
+    if (query.view === 'Issues') {
+      params['issues'] = true;
+    }
     if (query.view === 'Ended') {
       params['from'] = query.from;
       params['to'] = query.to;
@@ -81,6 +89,11 @@ export class BackofficeTripsApi {
 
   trip(id: string): HttpResourceRequest {
     return { url: `${URL}/${id}` };
+  }
+
+  /** The acceptance of the documents a trip misses: `POST`, the body is the reason. */
+  acceptIssue(tripId: string): string {
+    return `${URL}/${tripId}/issue-acceptance`;
   }
 
   /** The file of an attachment of a trip; read with the session, never through a plain link. */

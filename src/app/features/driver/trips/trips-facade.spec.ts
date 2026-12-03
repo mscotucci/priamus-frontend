@@ -26,6 +26,7 @@ const HOME: DriverHome = {
   repeatableTrips: [],
   endedToday: 0,
   endedInLastSevenDays: 0,
+  tripsMissingDocuments: 0,
 };
 
 const VEHICLES_URL = '/api/operations/driver/vehicles';
@@ -94,6 +95,17 @@ describe('TripsFacade', () => {
     http.expectNone(URL);
     expect(facade.home()).toBeNull();
     expect(facade.homeLoading()).toBe(false);
+  });
+
+  it('counts the ended trips that miss a document from the home, 0 until it is read', async () => {
+    expect(facade.tripsMissingDocuments()).toBe(0);
+
+    facade.needHome();
+    await settle();
+    http.expectOne(URL).flush({ ...HOME, tripsMissingDocuments: 2 });
+    await settle();
+
+    expect(facade.tripsMissingDocuments()).toBe(2);
   });
 
   it('reads the driver home once a page needs it and holds it', async () => {
@@ -364,6 +376,7 @@ describe('TripsFacade', () => {
     const MY_TRIPS: MyTrips = {
       today: '2026-11-27',
       trips: [{ trip: { ...TRIP, state: 'Ended' }, missingDocuments: 0 }],
+      olderMissingDocuments: [],
     };
 
     it('reads nothing until the page asks, then holds the trips and reads them again when asked again', async () => {
@@ -385,6 +398,18 @@ describe('TripsFacade', () => {
       http.expectOne(MY_TRIPS_URL).flush({ ...MY_TRIPS, trips: [] });
       await settle();
       expect(facade.myTrips()?.trips).toEqual([]);
+    });
+
+    it('lists the older trips that miss a document from my trips, none until it is read', async () => {
+      expect(facade.olderMissingDocuments()).toEqual([]);
+
+      facade.needMyTrips();
+      await settle();
+      const older = [{ trip: { ...TRIP, state: 'Ended' as const }, missingDocuments: 1 }];
+      http.expectOne(MY_TRIPS_URL).flush({ ...MY_TRIPS, olderMissingDocuments: older });
+      await settle();
+
+      expect(facade.olderMissingDocuments()).toEqual(older);
     });
 
     it('marks the read failed and reads again on reload', async () => {
@@ -664,6 +689,14 @@ describe('TripsFacade', () => {
       expect(navigate).toHaveBeenCalledWith(['/driver', 'trips', 'trip', 'end'], {
         queryParams: { time: 'typed' },
       });
+    });
+
+    it('goes to "I miei viaggi" in place of the completed old trip, keeping its number once', async () => {
+      await facade.completeOldTrip(1231);
+
+      expect(navigate).toHaveBeenCalledWith(['/driver', 'my-trips'], { replaceUrl: true });
+      expect(facade.takeCompleted()).toBe(1231);
+      expect(facade.takeCompleted()).toBeNull();
     });
 
     it('keeps the answers of a trip for the page that opens, which takes them once', async () => {

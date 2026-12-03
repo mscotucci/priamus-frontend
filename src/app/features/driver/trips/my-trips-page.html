@@ -24,68 +24,103 @@
       </button>
     </app-notice>
   } @else if (facade.myTrips()) {
-    @if (groups().length === 0) {
+    @if (completed(); as number) {
+      <p class="pt-notice pt-notice--success m-0">
+        {{ 'driver.myTrips.completed' | translate: { number } }}
+      </p>
+    }
+    @if (groups().length === 0 && facade.olderMissingDocuments().length === 0) {
       <div class="pt-card pt-empty">
         <p class="pt-title">{{ 'driver.myTrips.empty.title' | translate }}</p>
         <p class="pt-muted">{{ 'driver.myTrips.empty.hint' | translate }}</p>
       </div>
     } @else {
-      <p class="pt-muted">{{ 'driver.myTrips.intro' | translate }}</p>
+      @if (facade.olderMissingDocuments().length > 0) {
+        <section class="flex flex-col gap-2">
+          <h2 class="pt-section-title">{{ 'driver.myTrips.older.title' | translate }}</h2>
+          <p class="pt-muted m-0">{{ 'driver.myTrips.older.intro' | translate }}</p>
+          @for (item of facade.olderMissingDocuments(); track item.trip.id) {
+            <ng-container
+              [ngTemplateOutlet]="tripCard"
+              [ngTemplateOutletContext]="{ $implicit: item, older: true }"
+            />
+          }
+        </section>
+      }
+      @if (groups().length > 0) {
+        <p class="pt-muted">{{ 'driver.myTrips.intro' | translate }}</p>
+      }
       @for (group of groups(); track group.day) {
         <section class="flex flex-col gap-2">
           <h2 class="pt-section-title">{{ group.title.key | translate: group.title.params }}</h2>
           @for (item of group.trips; track item.trip.id) {
-            @let trip = item.trip;
-            <a
-              class="pt-card flex items-start gap-3 no-underline"
-              [routerLink]="['/driver', 'trips', trip.id, 'documents']"
-            >
-              <span class="pt-tile pt-tile--primary"><app-icon name="building" /></span>
-              <div class="min-w-0 flex-1">
-                <div class="flex items-baseline justify-between gap-2">
-                  <p class="m-0">
-                    <strong>{{ trip.customer.companyName }}</strong>
-                  </p>
-                  <p class="pt-muted m-0 shrink-0">
-                    {{ 'driver.myTrips.number' | translate: { number: trip.number } }}
-                  </p>
-                </div>
-                <p class="pt-muted m-0">
-                  {{ places(trip) ?? ('driver.myTrips.noPlaces' | translate) }}
-                </p>
-                <p class="pt-muted m-0">
-                  <span class="pt-mono">{{ trip.vehicle.licensePlate }}</span>
-                  @if (trip.trailer; as trailer) {
-                    + <span class="pt-mono">{{ trailer.licensePlate }}</span>
-                  }
-                </p>
-                <p class="m-0">
-                  <strong>
-                    @if (trip.kilograms !== null) {
-                      {{ trip.kilograms | number }} {{ 'driver.end.unit.kg' | translate }}
-                    } @else if (trip.kilometres !== null) {
-                      {{ trip.kilometres | number }} {{ 'driver.end.unit.km' | translate }}
-                    } @else {
-                      @let length = duration(trip);
-                      {{ length.key | translate: length.params }}
-                    }
-                  </strong>
-                  · {{ clock(trip.start) }} – {{ clock(trip.end) }}
-                </p>
-                @if (item.missingDocuments > 0) {
-                  <span class="pt-pill pt-pill--warn">{{
-                    (item.missingDocuments === 1
-                      ? 'driver.myTrips.missing.one'
-                      : 'driver.myTrips.missing.many'
-                    ) | translate: { count: item.missingDocuments }
-                  }}</span>
-                }
-              </div>
-              <span class="flex self-center"><app-icon name="chevron-right" /></span>
-            </a>
+            <ng-container
+              [ngTemplateOutlet]="tripCard"
+              [ngTemplateOutletContext]="{ $implicit: item, older: false }"
+            />
           }
         </section>
       }
     }
   }
 </main>
+
+<ng-template #tripCard let-item let-older="older">
+  @let trip = item.trip;
+  <a
+    class="pt-card flex items-start gap-3 no-underline"
+    [routerLink]="['/driver', 'trips', trip.id, 'documents']"
+  >
+    <span class="pt-tile" [class.pt-tile--warn]="older" [class.pt-tile--primary]="!older"
+      ><app-icon name="building"
+    /></span>
+    <div class="min-w-0 flex-1">
+      <div class="flex items-baseline justify-between gap-2">
+        <p class="m-0">
+          <strong>{{ trip.customer.companyName }}</strong>
+        </p>
+        <p class="pt-muted m-0 shrink-0">
+          @if (older) {
+            {{
+              'driver.myTrips.older.number'
+                | translate: { number: trip.number, date: shortDay(trip.day) }
+            }}
+          } @else {
+            {{ 'driver.myTrips.number' | translate: { number: trip.number } }}
+          }
+        </p>
+      </div>
+      <p class="pt-muted m-0">
+        {{ places(trip) ?? ('driver.myTrips.noPlaces' | translate) }}
+      </p>
+      <p class="pt-muted m-0">
+        <span class="pt-mono">{{ trip.vehicle.licensePlate }}</span>
+        @if (trip.trailer; as trailer) {
+          + <span class="pt-mono">{{ trailer.licensePlate }}</span>
+        }
+      </p>
+      <p class="m-0">
+        <strong>
+          @if (trip.kilograms !== null) {
+            {{ trip.kilograms | number }} {{ 'driver.end.unit.kg' | translate }}
+          } @else if (trip.kilometres !== null) {
+            {{ trip.kilometres | number }} {{ 'driver.end.unit.km' | translate }}
+          } @else {
+            @let length = duration(trip);
+            {{ length.key | translate: length.params }}
+          }
+        </strong>
+        · {{ clock(trip.start) }} – {{ clock(trip.end) }}
+      </p>
+      @if (item.missingDocuments > 0) {
+        <span class="pt-pill pt-pill--warn">{{
+          (item.missingDocuments === 1
+            ? 'driver.myTrips.missing.one'
+            : 'driver.myTrips.missing.many'
+          ) | translate: { count: item.missingDocuments }
+        }}</span>
+      }
+    </div>
+    <span class="flex self-center"><app-icon name="chevron-right" /></span>
+  </a>
+</ng-template>

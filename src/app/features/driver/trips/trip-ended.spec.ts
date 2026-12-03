@@ -267,7 +267,7 @@ describe('TripEnded', () => {
       const opened = await open({}, [required('DeliveryNote', [{}]), required('WasteForm')]);
 
       expect(text(opened.element.querySelector('.pt-notice--warn'))).toBe(
-        'Manca il formulario rifiuti. Puoi allegarlo ora o nei prossimi 7 giorni da «I miei viaggi».',
+        'Manca il formulario rifiuti. Puoi allegarlo ora o più tardi da «I miei viaggi».',
       );
       const attach = bar(opened).querySelector<HTMLAnchorElement>('a.pt-btn--xl.pt-btn--primary')!;
       expect(text(attach)).toBe('Allega i documenti');
@@ -286,7 +286,7 @@ describe('TripEnded', () => {
       const opened = await open({}, [required('DeliveryNote'), required('DeliverySlip')]);
 
       expect(text(opened.element.querySelector('.pt-notice--warn'))).toBe(
-        'Mancano il DDT e la bolla. Puoi allegarli ora o nei prossimi 7 giorni da «I miei viaggi».',
+        'Mancano il DDT e la bolla. Puoi allegarli ora o più tardi da «I miei viaggi».',
       );
     });
 

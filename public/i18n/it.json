@@ -50,6 +50,10 @@
         "lastSevenDays": "Ultimi 7 giorni",
         "label": "I miei viaggi: {{today}} oggi, {{week}} negli ultimi 7 giorni"
       },
+      "missingDocuments": {
+        "one": "1 viaggio ha documenti mancanti",
+        "many": "{{count}} viaggi hanno documenti mancanti"
+      },
       "inProgress": {
         "title": "In corso",
         "startedLabel": "Iniziato",
@@ -106,6 +110,12 @@
       "back": "Torna alla home",
       "title": "I miei viaggi",
       "intro": "Viaggi conclusi negli ultimi 7 giorni. Tocca un viaggio per i suoi documenti.",
+      "older": {
+        "title": "Documenti mancanti",
+        "intro": "Viaggi più vecchi a cui manca un documento richiesto.",
+        "number": "n. {{number}} · {{date}}"
+      },
+      "completed": "Documenti del viaggio n. {{number}} completi.",
       "missing": {
         "one": "Manca un documento",
         "many": "Mancano {{count}} documenti"
@@ -276,8 +286,8 @@
         },
         "join": "{{head}} e {{last}}",
         "missing": {
-          "one": "Manca {{names}}. Puoi allegarlo ora o nei prossimi 7 giorni da «I miei viaggi».",
-          "many": "Mancano {{names}}. Puoi allegarli ora o nei prossimi 7 giorni da «I miei viaggi»."
+          "one": "Manca {{names}}. Puoi allegarlo ora o più tardi da «I miei viaggi».",
+          "many": "Mancano {{names}}. Puoi allegarli ora o più tardi da «I miei viaggi»."
         }
       }
     },
@@ -1412,6 +1422,38 @@
     }
   },
   "trips": {
+    "issue": {
+      "name": {
+        "deliverynote": "DDT",
+        "deliveryslip": "bolla",
+        "wasteform": "formulario rifiuti"
+      },
+      "the": {
+        "deliverynote": "il DDT",
+        "deliveryslip": "la bolla",
+        "wasteform": "il formulario rifiuti"
+      },
+      "join": "{{head}} e {{last}}",
+      "missing": {
+        "one": "Manca {{names}}.",
+        "many": "Mancano {{names}}."
+      },
+      "dialog": {
+        "title": "Accettare i documenti mancanti?",
+        "line": "Viaggio n. {{number}} · {{customer}} · {{day}}",
+        "text": "{{missing}} Accettando, il viaggio esce dalle anomalie e non si può tornare indietro.",
+        "reason": {
+          "label": "Motivo",
+          "hint": "Per esempio: «DDT ricevuto per mail dal cliente».",
+          "required": "Scrivi il motivo."
+        },
+        "submit": {
+          "idle": "Accetta",
+          "pending": "Accettazione…"
+        },
+        "done": "Documenti mancanti accettati."
+      }
+    },
     "drawer": {
       "eyebrow": "Dettaglio viaggio",
       "title": {
@@ -1453,16 +1495,52 @@
         "tomorrow": "Scade domani, {{date}}, se l'autista non lo inizia.",
         "other": "Scade il {{date}}, se l'autista non lo inizia."
       },
+      "issue": {
+        "hint": {
+          "one": "L'autista può ancora allegarlo; se non arriverà, accetta.",
+          "many": "L'autista può ancora allegarli; se non arriveranno, accetta."
+        },
+        "accept": "Accetta",
+        "accepted": {
+          "title": "Documenti mancanti accettati",
+          "by": "da",
+          "at": "il {{day}} alle {{time}}.",
+          "reason": "Motivo: {{reason}}"
+        }
+      },
       "timeline": {
         "title": "Cronologia",
         "added": "Inserito",
         "started": "Iniziato",
         "ended": "Terminato",
-        "calculated": "importo calcolato"
+        "calculated": "importo calcolato",
+        "accepted": "Documenti mancanti accettati"
       }
     },
     "list": {
       "title": "Viaggi",
+      "banner": {
+        "one": "{{count}} viaggio concluso ha documenti mancanti.",
+        "other": "{{count}} viaggi conclusi hanno documenti mancanti.",
+        "hint": "Aspetta che l'autista li alleghi, o accetta l'anomalia.",
+        "show": "Mostra anomalie"
+      },
+      "pill": {
+        "one": "Manca un documento",
+        "other": "Mancano {{count}} documenti"
+      },
+      "accept": "Accetta",
+      "issues": {
+        "count": {
+          "one": "{{count}} anomalia",
+          "other": "{{count}} anomalie"
+        },
+        "empty": {
+          "title": "Nessuna anomalia",
+          "hint": "Ogni viaggio concluso ha i documenti richiesti, o la sua anomalia è stata accettata.",
+          "narrowed": "Prova a cambiare la ricerca o i filtri."
+        }
+      },
       "count": {
         "one": "{{count}} viaggio",
         "other": "{{count}} viaggi"
@@ -1472,7 +1550,8 @@
       "view": {
         "ended": "Conclusi",
         "inprogress": "In corso",
-        "planned": "Da fare"
+        "planned": "Da fare",
+        "issues": "Anomalie"
       },
       "figure": {
         "trips": "Viaggi",
@@ -1509,6 +1588,7 @@
         "started": "Iniziato",
         "added": "Inserito",
         "expires": "Scade",
+        "missing": "Manca",
         "actions": "Azioni"
       },
       "detail": "Dettaglio",

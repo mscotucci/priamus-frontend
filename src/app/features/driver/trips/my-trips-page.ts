@@ -1,5 +1,12 @@
-import { DecimalPipe, formatDate } from '@angular/common';
-import { ChangeDetectionStrategy, Component, LOCALE_ID, computed, inject } from '@angular/core';
+import { DecimalPipe, NgTemplateOutlet, formatDate } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  LOCALE_ID,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { Icon } from '../../../shared/components/icon/icon';
@@ -15,10 +22,10 @@ interface DayGroup {
   trips: MyTrips['trips'];
 }
 
-/** "I miei viaggi": the driver's own ended trips of the last seven days, grouped by the day they started. */
+/** "I miei viaggi": the driver's older trips that miss a document, then the ended trips of the last seven days, grouped by the day they started. */
 @Component({
   selector: 'app-my-trips-page',
-  imports: [RouterLink, DecimalPipe, TranslatePipe, Icon, Notice],
+  imports: [RouterLink, DecimalPipe, NgTemplateOutlet, TranslatePipe, Icon, Notice],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-1 flex-col' },
   templateUrl: './my-trips-page.html',
@@ -45,8 +52,17 @@ export class MyTripsPage {
     return groups;
   });
 
+  /** The number of the old trip whose last missing document was just attached, which the notice names. */
+  protected readonly completed = signal(this.facade.takeCompleted());
+
   constructor() {
     this.facade.needMyTrips();
+  }
+
+  /** `dd/MM` of a trip's day. */
+  protected shortDay(day: string | null): string {
+    const [year, month, date] = (day ?? '').split('-').map(Number);
+    return formatDate(new Date(year, month - 1, date), 'dd/MM', this.locale);
   }
 
   /** `HH:mm` of a time the server sends with seconds. */

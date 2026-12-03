@@ -6,6 +6,7 @@ import {
   computed,
   effect,
   inject,
+  output,
   signal,
   untracked,
 } from '@angular/core';
@@ -19,6 +20,7 @@ import type { PricingMode } from '../customers/contracts-api';
 import type { TripMode } from './backoffice-trips-api';
 import { BackofficeTripsFacade } from './backoffice-trips-facade';
 import { TripAttachment } from './trip-attachment';
+import { missingSentenceText } from './trip-issue-texts';
 
 /** How the contract forms name the way each trip was measured. */
 const PRICING_MODE: Record<TripMode, PricingMode> = {
@@ -45,6 +47,9 @@ export class TripDrawer {
   protected readonly facade = inject(BackofficeTripsFacade);
   private readonly translate = inject(TranslateService);
   private readonly locale = inject(LOCALE_ID);
+
+  /** The back office asks to accept the missing documents of the open trip: the page opens the dialog. */
+  readonly acceptRequested = output<void>();
 
   protected readonly trip = this.facade.trip;
   /** The trip whose file could not be opened, for the notice of the documents section. */
@@ -77,6 +82,21 @@ export class TripDrawer {
         pdfs: entry.attachments.filter((file) => file.fileKind === 'Pdf'),
         missing: entry.attachments.length === 0,
       }));
+  });
+
+  /** The open anomaly of the trip: what is missing, worded, and who can still act. */
+  protected readonly issue = computed(() => {
+    const trip = this.trip();
+    if (trip === null || trip.missingDocuments.length === 0) {
+      return null;
+    }
+    const sentence = missingSentenceText(trip.missingDocuments, (key, params) =>
+      this.translate.instant(key, params),
+    );
+    return {
+      sentence: this.translate.instant(sentence.key, sentence.params),
+      hintKey: `trips.drawer.issue.hint.${trip.missingDocuments.length === 1 ? 'one' : 'many'}`,
+    };
   });
 
   /** "Scade domani, 28/11, se l'autista non lo inizia." for a planned trip. */

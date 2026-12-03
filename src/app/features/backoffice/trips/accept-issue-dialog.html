@@ -1,0 +1,62 @@
+<app-dialog
+  icon="alert"
+  tone="warn"
+  [title]="'trips.issue.dialog.title' | translate"
+  [line]="line()"
+  [busy]="sending()"
+  (closeRequested)="cancel()"
+>
+  <form id="accept-issue-form" class="flex flex-col gap-3" novalidate (submit)="submit($event)">
+    @if (notice(); as notice) {
+      <app-notice [notice]="notice" />
+    }
+    <p class="m-0">{{ text() }}</p>
+    <div class="pt-field">
+      <label class="pt-label" for="accept-issue-reason">{{
+        'trips.issue.dialog.reason.label' | translate
+      }}</label>
+      <input
+        #field
+        class="pt-input"
+        id="accept-issue-reason"
+        maxlength="200"
+        autocomplete="off"
+        aria-describedby="accept-issue-reason-note"
+        [value]="reason()"
+        [disabled]="sending()"
+        [attr.aria-invalid]="reasonMissing() ? 'true' : null"
+        (input)="typed(field.value)"
+      />
+      @if (reasonMissing()) {
+        <span class="pt-field__error" id="accept-issue-reason-note">{{
+          'trips.issue.dialog.reason.required' | translate
+        }}</span>
+      } @else {
+        <span class="pt-field__hint" id="accept-issue-reason-note">{{
+          'trips.issue.dialog.reason.hint' | translate
+        }}</span>
+      }
+    </div>
+  </form>
+  <button
+    actions
+    type="button"
+    class="pt-btn pt-btn--outline"
+    [disabled]="sending()"
+    (click)="cancel()"
+  >
+    {{ 'common.actions.cancel' | translate }}
+  </button>
+  <button
+    actions
+    type="submit"
+    form="accept-issue-form"
+    class="pt-btn pt-btn--primary"
+    [disabled]="sending()"
+  >
+    {{
+      (sending() ? 'trips.issue.dialog.submit.pending' : 'trips.issue.dialog.submit.idle')
+        | translate
+    }}
+  </button>
+</app-dialog>

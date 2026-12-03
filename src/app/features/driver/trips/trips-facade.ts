@@ -47,8 +47,8 @@ export type ActOutcome =
 /**
  * What adding or removing an attachment came to, told by status: `done`; `notReached` (no answer from
  * the server); `tooLarge` (413 from the server or a proxy: the file is over the limit); `rule` (422: the
- * server's text); `rateLimited` (429); `missing` (404: the trip or the attachment is gone, or out of its
- * seven days); `failed` (anything else).
+ * server's text); `rateLimited` (429); `missing` (404: the trip or the attachment is gone, or the trip is out
+ * of the driver's reach); `failed` (anything else).
  */
 export type AttachmentOutcome =
   | { kind: 'done' }
@@ -74,6 +74,8 @@ export class TripsFacade {
   /** The trip just ended, which "Viaggio concluso" shows; null until one is ended. */
   readonly ended = this.endedState.asReadonly();
 
+  private completedNumber: number | null = null;
+
   private readonly homeNeeded = signal(false);
   private readonly homeResource = httpResource<DriverHome>(() =>
     this.homeNeeded() ? this.api.home() : undefined,
@@ -85,6 +87,8 @@ export class TripsFacade {
       ? this.homeResource.value()
       : null,
   );
+  /** How many ended trips of any age miss a required document; 0 until the home is read. */
+  readonly tripsMissingDocuments = computed(() => this.home()?.tripsMissingDocuments ?? 0);
   readonly homeLoading = computed(
     () => this.homeNeeded() && this.home() === null && !this.homeFailed(),
   );
@@ -95,12 +99,14 @@ export class TripsFacade {
     this.myTripsNeeded() ? this.api.myTrips() : undefined,
   );
 
-  /** The driver's ended trips of the last seven days; `null` until it is read. */
+  /** The driver's ended trips of the last seven days and the older ones that miss a document; `null` until it is read. */
   readonly myTrips = computed<MyTrips | null>(() =>
     this.myTripsResource.hasValue() && !this.myTripsResource.isLoading()
       ? this.myTripsResource.value()
       : null,
   );
+  /** The older ended trips that still miss a required document, the oldest first. */
+  readonly olderMissingDocuments = computed(() => this.myTrips()?.olderMissingDocuments ?? []);
   readonly myTripsLoading = computed(
     () => this.myTripsNeeded() && this.myTrips() === null && !this.myTripsFailed(),
   );
@@ -163,7 +169,7 @@ export class TripsFacade {
       this.documentsResource.status() === 'error' ? this.documentsResource.error() : null;
     return error instanceof HttpErrorResponse ? error : null;
   });
-  /** The trip has no documents for this driver: it does not exist, or is out of its seven days. */
+  /** The trip has no documents for this driver: it does not exist, or is out of the driver's reach. */
   readonly documentsMissing = computed(() => this.documentsError()?.status === 404);
   /** The read of the documents failed for any other reason. */
   readonly documentsFailed = computed(() => {
@@ -421,7 +427,7 @@ export class TripsFacade {
     }
   }
 
-  /** Removes an attachment; the server answers 204 for one already removed, and 404 (`missing`) for an unknown one or one out of the seven days. */
+  /** Removes an attachment; the server answers 204 for one already removed, and 404 (`missing`) for an unknown one or one of a trip out of the driver's reach. */
   async removeAttachment(tripId: string, attachmentId: string): Promise<AttachmentOutcome> {
     try {
       await firstValueFrom(this.http.delete<void>(this.api.attachment(tripId, attachmentId)));
@@ -481,6 +487,22 @@ export class TripsFacade {
       this.endedState.set(null);
     }
     return arrived;
+  }
+
+  /**
+   * Goes to "I miei viaggi", which tells that the documents of the trip with this number are complete. The documents
+   * page is replaced in the history: the trip is no longer open, so Back must not lead to it.
+   */
+  completeOldTrip(number: number): Promise<boolean> {
+    this.completedNumber = number;
+    return this.router.navigate(['/driver', 'my-trips'], { replaceUrl: true });
+  }
+
+  /** The number of the trip whose documents were just completed, consumed once by "I miei viaggi". */
+  takeCompleted(): number | null {
+    const number = this.completedNumber;
+    this.completedNumber = null;
+    return number;
   }
 
   reloadHome(): void {

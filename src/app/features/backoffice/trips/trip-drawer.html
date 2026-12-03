@@ -56,6 +56,41 @@
     @if (documents(); as documents) {
       <div class="flex flex-col gap-3">
         <p class="pt-label">{{ 'trips.drawer.documents.title' | translate }}</p>
+        @if (issue(); as issue) {
+          <div class="pt-notice pt-notice--warn flex flex-col items-start gap-2">
+            <p class="m-0">
+              <strong>{{ issue.sentence }}</strong> {{ issue.hintKey | translate }}
+            </p>
+            <button
+              type="button"
+              class="pt-btn pt-btn--sm pt-btn--warn"
+              (click)="acceptRequested.emit()"
+            >
+              {{ 'trips.drawer.issue.accept' | translate }}
+            </button>
+          </div>
+        } @else if (trip.issueAcceptance; as acceptance) {
+          <div class="pt-notice pt-notice--info flex flex-col gap-1">
+            <p class="m-0">
+              <strong>{{ 'trips.drawer.issue.accepted.title' | translate }}</strong>
+              @if (acceptance.acceptedBy !== '') {
+                {{ 'trips.drawer.issue.accepted.by' | translate }}
+                <span class="pt-mono">{{ acceptance.acceptedBy }}</span>
+              }
+              {{
+                'trips.drawer.issue.accepted.at'
+                  | translate
+                    : {
+                        day: (acceptance.acceptedAt | date: 'dd/MM'),
+                        time: (acceptance.acceptedAt | date: 'HH:mm'),
+                      }
+              }}
+            </p>
+            <p class="m-0">
+              {{ 'trips.drawer.issue.accepted.reason' | translate: { reason: acceptance.reason } }}
+            </p>
+          </div>
+        }
         @if (openFailedFor() === trip.id) {
           <app-notice [notice]="{ key: 'errors.generic' }" />
         }
@@ -180,6 +215,20 @@
               <p class="pt-timeline__meta m-0">
                 {{ trip.endedOn | date: 'dd/MM' }} {{ time(trip.end) }} ·
                 {{ 'trips.drawer.timeline.calculated' | translate }}
+              </p>
+            </div>
+          </li>
+        }
+        @if (trip.issueAcceptance; as acceptance) {
+          <li class="pt-timeline__item">
+            <span class="pt-timeline__dot"><app-icon name="check" size="xs" /></span>
+            <div>
+              <p class="m-0">{{ 'trips.drawer.timeline.accepted' | translate }}</p>
+              <p class="pt-timeline__meta m-0">
+                {{ acceptance.acceptedAt | date: 'dd/MM HH:mm' }}
+                @if (acceptance.acceptedBy !== '') {
+                  · <span class="pt-mono">{{ acceptance.acceptedBy }}</span>
+                }
               </p>
             </div>
           </li>
