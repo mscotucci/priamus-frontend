@@ -12,11 +12,12 @@ import { Session } from '../../../core/auth/session';
 import { provideTestI18n } from '../../../core/i18n/i18n-testing';
 import {
   stubModalDialog,
+  stubPopover,
   stubScrollIntoView,
   userWithRole,
 } from '../../../core/testing/dom-testing';
 import { press, settle } from '../../../core/testing/interaction-testing';
-import type { RepeatableTrip, TripLocation, TripVehicle } from './new-trip-answers';
+import type { TripLocation, TripVehicle } from './new-trip-answers';
 import type { DriverHome, Trip } from './trips-api';
 import { DriverHome as DriverHomePage } from './driver-home';
 import { Trips } from './trips';
@@ -32,8 +33,7 @@ const HOME: DriverHome = {
   inProgress: null,
   planned: [],
   repeatableTrips: [],
-  endedToday: 0,
-  endedInLastSevenDays: 0,
+  lastEnded: null,
   tripsMissingDocuments: 0,
 };
 
@@ -45,15 +45,6 @@ const vehicle = (plate: string, kind: TripVehicle['kind'] = 'Tractor'): TripVehi
   requiresTrailer: false,
 });
 const place = (name: string): TripLocation => ({ id: name, name, municipality: 'Penne' });
-const trip = (company: string, extra: Partial<RepeatableTrip> = {}): RepeatableTrip => ({
-  customer: { id: company, companyName: company, vatNumber: null },
-  vehicle: vehicle('AB123CD'),
-  trailer: vehicle('XA456ZZ', 'Trailer'),
-  pickup: place('Magazzino A'),
-  delivery: place('Cantiere X'),
-  ...extra,
-});
-
 const tripDto = (company: string, extra: Partial<Trip> = {}): Trip => ({
   id: company.toLowerCase().replace(/\W+/g, '-'),
   state: 'Planned',
@@ -92,7 +83,10 @@ const routes = [
       { path: '', component: DriverHomePage },
       { path: 'new-trip', component: OtherPage },
       { path: 'my-trips', component: OtherPage },
+      { path: 'ended', component: OtherPage },
+      { path: 'trips/:tripId', component: OtherPage },
       { path: 'trips/:tripId/end', component: OtherPage },
+      { path: 'trips/:tripId/documents', component: OtherPage },
     ],
   },
 ];
@@ -104,6 +98,7 @@ describe('DriverHome', () => {
 
   beforeEach(() => {
     stubModalDialog();
+    stubPopover();
     scrolled = [];
     stubScrollIntoView((target) => scrolled.push(target));
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -144,7 +139,7 @@ describe('DriverHome', () => {
     return harness.routeNativeElement as HTMLElement;
   };
 
-  it('shows the brand, "Aggiorna" and "Esci", the name from the API, today, the action and the counters, and nothing else', async () => {
+  it('shows the brand, "Aggiorna" and "Esci", and under it the name from the API and today', async () => {
     const element = await open();
 
     expect(text(element.querySelector('.pt-brand__name'))).toBe('Priamus Trips');
@@ -154,89 +149,59 @@ describe('DriverHome', () => {
     ).toEqual(['Aggiorna', 'Esci']);
     expect(text(element.querySelector('.pt-driver-name'))).toBe('Marco Di Tullio');
     expect(text(element.querySelector('.pt-driver-name + p'))).toBe('Lunedì 23 novembre');
-    expect(text(element.querySelector('.pt-action__title'))).toBe('Nuovo viaggio');
-    expect(text(element.querySelector('.pt-action__hint'))).toBe('Mezzo, cliente e luoghi');
-    expect(element.querySelector('.pt-action')?.getAttribute('href')).toBe('/driver/new-trip');
-    expect(element.querySelectorAll('main > *').length).toBe(3);
     http.verify();
   });
 
-  describe('the trips that miss documents', () => {
-    const row = (element: HTMLElement) =>
-      element.querySelector<HTMLAnchorElement>('main > a.pt-notice--warn');
-
-    it('says how many trips have documents missing, over "Nuovo viaggio", and opens "I miei viaggi"', async () => {
-      const element = await open({ ...HOME, tripsMissingDocuments: 2 });
-
-      expect(text(row(element))).toBe('2 viaggi hanno documenti mancanti');
-      expect(row(element)?.getAttribute('href')).toBe('/driver/my-trips');
-      expect(row(element)?.nextElementSibling).toBe(element.querySelector('.pt-action'));
+  it('shows no "Nuovo viaggio" card, no counters, no "Ripeti un viaggio" and no banner of trips missing documents', async () => {
+    const element = await open({
+      ...HOME,
+      tripsMissingDocuments: 2,
+      repeatableTrips: [
+        {
+          customer: { id: 'c', companyName: 'Edilcave SpA', vatNumber: null },
+          vehicle: vehicle('AB123CD'),
+          trailer: null,
+          pickup: null,
+          delivery: null,
+        },
+      ],
     });
 
-    it('says it in the singular for one trip', async () => {
-      const element = await open({ ...HOME, tripsMissingDocuments: 1 });
-
-      expect(text(row(element))).toBe('1 viaggio ha documenti mancanti');
-    });
-
-    it('shows no row with none', async () => {
-      const element = await open({ ...HOME, tripsMissingDocuments: 0 });
-
-      expect(row(element)).toBeNull();
-    });
+    expect(element.querySelector('.pt-action')).toBeNull();
+    expect(element.querySelector('.pt-counters')).toBeNull();
+    expect(element.querySelector('main a.pt-notice--warn')).toBeNull();
+    expect(text(element.querySelector('main'))).not.toContain('Ripeti un viaggio');
+    expect(text(element.querySelector('main'))).not.toContain('Ultimi 7 giorni');
+    expect(text(element.querySelector('main'))).not.toContain('documenti mancanti');
   });
 
-  describe('the counters of the ended trips', () => {
-    const link = (element: HTMLElement) =>
-      element.querySelector<HTMLAnchorElement>('a[href="/driver/my-trips"]')!;
+  describe('the navigation bar', () => {
+    it('shows the bar after the content, Home current, with the count of the trips missing documents', async () => {
+      const element = await open({ ...HOME, tripsMissingDocuments: 3 });
 
-    it('shows "Oggi" and "Ultimi 7 giorni" right after the action card, in one link that says both counts', async () => {
-      const element = await open({ ...HOME, endedToday: 3, endedInLastSevenDays: 14 });
-
-      const counters = link(element);
-
-      expect(counters.previousElementSibling).toBe(element.querySelector('.pt-action'));
-      expect(Array.from(counters.querySelectorAll('.pt-card')).map((card) => text(card))).toEqual([
-        'Oggi3',
-        'Ultimi 7 giorni14',
-      ]);
-      expect(counters.getAttribute('aria-label')).toBe(
-        'I miei viaggi: 3 oggi, 14 negli ultimi 7 giorni',
-      );
+      const items = Array.from(element.querySelectorAll('main + app-driver-nav nav a'));
+      expect(items.map((item) => text(item))).toEqual(['Home', 'Nuovo viaggio', '3 I miei viaggi']);
+      expect(items[0].getAttribute('aria-current')).toBe('page');
+      expect(text(element.querySelector('app-driver-nav .pt-count--warn'))).toBe('3');
     });
 
-    it('shows the counters, and the link, also when both read 0', async () => {
+    it('shows no count with no trip missing documents', async () => {
       const element = await open();
 
-      expect(
-        Array.from(link(element).querySelectorAll('.pt-card')).map((card) => text(card)),
-      ).toEqual(['Oggi0', 'Ultimi 7 giorni0']);
-      expect(link(element).getAttribute('aria-label')).toBe(
-        'I miei viaggi: 0 oggi, 0 negli ultimi 7 giorni',
-      );
+      expect(element.querySelector('app-driver-nav .pt-count')).toBeNull();
     });
 
-    it('opens "I miei viaggi" on a tap', async () => {
-      const element = await open({ ...HOME, endedToday: 1, endedInLastSevenDays: 1 });
+    it.each([
+      '/driver/new-trip',
+      '/driver/trips/t1',
+      '/driver/trips/t1/end',
+      '/driver/trips/t1/documents',
+      '/driver/ended',
+    ])('does not show the bar on %s', async (path) => {
+      const harness = await RouterTestingHarness.create(path);
+      harness.detectChanges();
 
-      link(element).click();
-      await settle();
-
-      expect(TestBed.inject(Router).url).toBe('/driver/my-trips');
-    });
-
-    it('keeps "Da fare" and "Ripeti un viaggio" after the counters', async () => {
-      const element = await open({
-        ...HOME,
-        planned: [{ trip: tripDto('Comune di Penne'), daysToExpiry: 3 }],
-        repeatableTrips: [trip('Edilcave SpA')],
-      });
-
-      const titles = Array.from(element.querySelectorAll('main > *')).map((node) =>
-        node.matches('a[href="/driver/my-trips"]') ? 'counters' : text(node.querySelector('h2')),
-      );
-
-      expect(titles.slice(-3)).toEqual(['counters', 'Da fare', 'Ripeti un viaggio']);
+      expect(harness.fixture.nativeElement.querySelector('app-driver-nav')).toBeNull();
     });
   });
 
@@ -298,88 +263,6 @@ describe('DriverHome', () => {
     expect(text(element.querySelector('.pt-driver-name'))).toBe('Marco Di Tullio');
   });
 
-  describe('Ripeti un viaggio', () => {
-    const FIVE = [
-      trip('Calcestruzzi Vestina S.p.A.'),
-      trip('Comune di Penne', {
-        pickup: null,
-        delivery: place('Depuratore'),
-        trailer: null,
-        vehicle: vehicle('XY123AB', 'StandaloneVehicle'),
-      }),
-      trip('Ecoservizi Adriatica S.r.l.', { pickup: null, delivery: null }),
-      trip('Terzo Cliente', { delivery: null }),
-      trip('Quinto Cliente'),
-    ];
-    const cards = (element: HTMLElement) =>
-      Array.from(element.querySelectorAll('section .pt-choice'));
-    const company = (card: Element) =>
-      card.querySelector('.min-w-0')!.firstChild!.textContent!.trim();
-    const lines = (card: Element) =>
-      Array.from(card.querySelectorAll('.pt-choice__hint')).map((hint) => text(hint));
-
-    it('shows the section under the action with the first four trips: company, places in each shape, plates joined by "+"', async () => {
-      const element = await open({ ...HOME, repeatableTrips: FIVE });
-
-      expect(text(element.querySelector('.pt-section-title'))).toBe('Ripeti un viaggio');
-      expect(element.querySelector('a[href="/driver/my-trips"] + section')).not.toBeNull();
-      expect(cards(element).map((card) => [company(card), ...lines(card)])).toEqual([
-        ['Calcestruzzi Vestina S.p.A.', 'Magazzino A → Cantiere X', 'AB123CD + XA456ZZ'],
-        ['Comune di Penne', '→ Depuratore', 'XY123AB'],
-        ['Ecoservizi Adriatica S.r.l.', 'Senza luoghi', 'AB123CD + XA456ZZ'],
-        ['Terzo Cliente', 'Magazzino A →', 'AB123CD + XA456ZZ'],
-      ]);
-      expect(lines(cards(element)[0])).toEqual(['Magazzino A → Cantiere X', 'AB123CD + XA456ZZ']);
-      expect(
-        Array.from(cards(element)[0].querySelectorAll('.pt-mono')).map((plate) => text(plate)),
-      ).toEqual(['AB123CD', 'XA456ZZ']);
-    });
-
-    it('"Mostra tutti" shows every trip in the same order and goes away', async () => {
-      const element = await open({ ...HOME, repeatableTrips: FIVE });
-
-      const more = Array.from(element.querySelectorAll<HTMLButtonElement>('section .pt-link')).find(
-        (button) => text(button) === 'Mostra tutti',
-      )!;
-      more.click();
-      await new Promise<void>((resolve) => setTimeout(resolve));
-      TestBed.tick();
-
-      expect(cards(element)).toHaveLength(5);
-      expect(company(cards(element)[4])).toBe('Quinto Cliente');
-      expect(element.querySelector('section .pt-link')).toBeNull();
-    });
-
-    it('with four trips or fewer there is no "Mostra tutti"', async () => {
-      const element = await open({ ...HOME, repeatableTrips: FIVE.slice(0, 4) });
-
-      expect(cards(element)).toHaveLength(4);
-      expect(element.querySelector('section .pt-link')).toBeNull();
-    });
-
-    it('a driver without trips sees no section', async () => {
-      const element = await open();
-
-      expect(element.querySelector('section')).toBeNull();
-      expect(text(element)).not.toContain('Ripeti un viaggio');
-    });
-
-    it('a tap on a repeatable trip opens "Nuovo viaggio" and saves nothing', async () => {
-      const harness = await RouterTestingHarness.create('/driver');
-      harness.detectChanges();
-      http.expectOne(URL).flush({ ...HOME, repeatableTrips: FIVE });
-      await harness.fixture.whenStable();
-      harness.detectChanges();
-
-      (harness.routeNativeElement as HTMLElement)
-        .querySelector<HTMLButtonElement>('section .pt-choice')!
-        .click();
-      await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/driver/new-trip'));
-
-      expect(http.match((r) => r.method !== 'GET')).toEqual([]);
-    });
-  });
-
   describe('the trip in progress and the trips to do', () => {
     const END_URL = '/api/operations/driver/trips/t1/end';
     const DELETE_URL = '/api/operations/driver/trips/t1';
@@ -417,37 +300,38 @@ describe('DriverHome', () => {
     const precedes = (first: Element, second: Element) =>
       Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-    it('shows the trip in progress first, with its rows and its three buttons, then the action, then "Da fare"', async () => {
+    const card = (element: HTMLElement) =>
+      element.querySelector<HTMLElement>('main > section.pt-card');
+    const menuItems = (element: HTMLElement) =>
+      Array.from(element.querySelectorAll('.pt-menu .pt-menu__item')).map((item) => text(item));
+
+    it('shows one card with "In corso dalle <time>", the customer, the places on one line and "Termina ora", and not the vehicle, then "Da fare"', async () => {
       const planned = { trip: tripDto('Comune di Penne'), daysToExpiry: 5 };
       const { element } = await openWith({
         ...inProgress(started(TODAY, '07:30:00')),
         planned: [planned],
       });
 
-      const sections = element.querySelectorAll('main > section');
-      expect(titles(element)).toEqual(['In corso', 'Da fare']);
-      expect(precedes(sections[0], element.querySelector('.pt-action')!)).toBe(true);
-      expect(precedes(element.querySelector('.pt-action')!, sections[1])).toBe(true);
-      const rows = Array.from(element.querySelectorAll('.pt-summary__row')).map((row) => [
-        text(row.querySelector('dt')),
-        Array.from(row.querySelectorAll('dd')).map((value) => text(value)),
-      ]);
-      expect(rows).toEqual([
-        ['Iniziato', ['Oggi alle 07:30']],
-        ['Cliente', ['Calcestruzzi Vestina S.p.A.']],
-        ['Luoghi', ['Magazzino A, Penne', '→ Cantiere X, Chieti Scalo']],
-        ['Mezzo', ['AB123CD + XA456ZZ']],
-        ['Documenti', ['Nessuno richiesto']],
-      ]);
-      expect(Array.from(sections[0].querySelectorAll('button')).map((b) => text(b))).toEqual([
-        'Termina ora',
-        'Terminato alle…',
-        'Elimina',
-      ]);
+      const inCard = card(element)!;
+      expect(text(inCard.querySelector('.pt-label'))).toBe('In corso dalle 07:30');
+      expect(text(inCard.querySelector('.pt-title'))).toBe('Calcestruzzi Vestina S.p.A.');
+      expect(text(inCard.querySelector('.pt-muted'))).toBe('Magazzino A → Cantiere X');
+      expect(text(inCard.querySelector('.pt-btn--xl'))).toBe('Termina ora');
+      expect(text(inCard)).not.toContain('AB123CD');
+      expect(titles(element)).toEqual(['Da fare']);
+      expect(precedes(inCard, element.querySelector('section .pt-choice')!)).toBe(true);
       http.verify();
     });
 
-    describe('the row "Documenti"', () => {
+    it('says "Nessun luogo" for a trip without places', async () => {
+      const { element } = await openWith(
+        inProgress(started(TODAY, '07:30:00', { pickup: null, delivery: null })),
+      );
+
+      expect(text(card(element)!.querySelector('.pt-muted'))).toBe('Nessun luogo');
+    });
+
+    describe('the warning line', () => {
       const withDocuments = (
         documents: { document: string; required: boolean; attachmentCount: number }[],
       ) => {
@@ -457,66 +341,91 @@ describe('DriverHome', () => {
           inProgress: { ...home.inProgress, documents },
         } as unknown as ReturnType<typeof inProgress>;
       };
-      const documentsRow = (element: HTMLElement) =>
-        Array.from(element.querySelectorAll<HTMLElement>('.pt-summary__row')).find(
-          (row) => text(row.querySelector('dt')) === 'Documenti',
-        )!;
+      const line = (element: HTMLElement) =>
+        card(element)!.querySelector<HTMLAnchorElement>('a.pt-notice--warn');
 
-      it('is a link with a chevron to the documents of the trip, before the end buttons, and says what is attached and what is missing among the required', async () => {
+      it('names the required document with no file and opens the documents of the trip', async () => {
         const { element } = await openWith(
           withDocuments([
             { document: 'DeliveryNote', required: true, attachmentCount: 1 },
-            { document: 'DeliverySlip', required: false, attachmentCount: 2 },
+            { document: 'DeliverySlip', required: false, attachmentCount: 0 },
             { document: 'WasteForm', required: true, attachmentCount: 0 },
           ]),
         );
 
-        const row = documentsRow(element);
-        expect(row.tagName).toBe('A');
-        expect(row.getAttribute('href')).toBe('/driver/trips/t1/documents');
-        expect(row.querySelector('use[href$="#chevron-right"]')).not.toBeNull();
-        expect(text(row.querySelector('dd'))).toBe('DDT allegato · manca il formulario rifiuti');
-        expect(row.querySelector('.pt-tile--warn')).not.toBeNull();
-        expect(precedes(row, element.querySelector('.pt-btn--xl')!)).toBe(true);
+        expect(text(line(element))).toBe('Manca il formulario rifiuti');
+        expect(line(element)?.getAttribute('href')).toBe('/driver/trips/t1/documents');
         http.verify();
       });
 
-      it('says "Nessuno richiesto" when nothing is required, even with a file attached, and its tile is not warning', async () => {
-        const { element } = await openWith(
-          withDocuments([{ document: 'DeliveryNote', required: false, attachmentCount: 1 }]),
-        );
-
-        const row = documentsRow(element);
-        expect(text(row.querySelector('dd'))).toBe('Nessuno richiesto');
-        expect(row.querySelector('.pt-tile--warn')).toBeNull();
-        expect(row.querySelector('.pt-tile--primary')).not.toBeNull();
-        http.verify();
-      });
-
-      it('with every required document attached it lists them and the tile is not warning', async () => {
+      it('names every required document with no file', async () => {
         const { element } = await openWith(
           withDocuments([
-            { document: 'DeliveryNote', required: true, attachmentCount: 1 },
-            { document: 'DeliverySlip', required: true, attachmentCount: 1 },
+            { document: 'DeliveryNote', required: true, attachmentCount: 0 },
+            { document: 'DeliverySlip', required: true, attachmentCount: 0 },
           ]),
         );
 
-        const row = documentsRow(element);
-        expect(text(row.querySelector('dd'))).toBe('DDT allegato · bolla allegata');
-        expect(row.querySelector('.pt-tile--warn')).toBeNull();
-        http.verify();
+        expect(text(line(element))).toBe('Manca il DDT · manca la bolla');
+      });
+
+      it('shows no line when nothing required is missing', async () => {
+        const { element } = await openWith(
+          withDocuments([
+            { document: 'DeliveryNote', required: true, attachmentCount: 1 },
+            { document: 'DeliverySlip', required: false, attachmentCount: 0 },
+          ]),
+        );
+
+        expect(line(element)).toBeNull();
       });
     });
 
-    it('tells yesterday with its date, and a trip without places', async () => {
-      const { element } = await openWith(
-        inProgress(started(YESTERDAY, '20:00:00', { pickup: null, delivery: null })),
+    describe('the "⋯" menu', () => {
+      it('offers "Terminato alle…" and "Elimina"', async () => {
+        const { element } = await openWith(inProgress(started(TODAY, '07:30:00')));
+
+        const more = card(element)!.querySelector('button[aria-label="Altre azioni"]')!;
+
+        expect(more.getAttribute('popovertarget')).toBe(
+          card(element)!.querySelector('.pt-menu')!.id,
+        );
+        expect(menuItems(element)).toEqual(['Terminato alle…', 'Elimina']);
+      });
+
+      it('"Terminato alle…" opens the typed end', async () => {
+        const { fixture, element, endUrl } = await openWith(inProgress(started(TODAY, '07:30:00')));
+
+        await click(fixture, button(element, 'Terminato alle…'));
+
+        await vi.waitFor(() => expect(endUrl()).toBe(TYPED_END_PAGE));
+        http.verify();
+      });
+
+      it('"Elimina" asks first, as the button did', async () => {
+        const { fixture, element } = await openWith(inProgress(started(TODAY, '07:30:00')));
+
+        await click(fixture, button(element, 'Elimina'));
+
+        expect(text(element.querySelector('dialog .pt-title'))).toBe('Eliminare il viaggio?');
+        http.expectNone(DELETE_URL);
+      });
+    });
+
+    it('a trip started yesterday less than 24 hours ago reads "In corso da ieri alle <time>" and keeps "Termina ora" and the full menu', async () => {
+      const { element } = await openWith(inProgress(started(YESTERDAY, '10:00:00')));
+
+      expect(text(card(element)!.querySelector('.pt-label'))).toBe('In corso da ieri alle 10:00');
+      expect(text(card(element)!.querySelector('.pt-btn--xl'))).toBe('Termina ora');
+      expect(menuItems(element)).toEqual(['Terminato alle…', 'Elimina']);
+    });
+
+    it('a trip started on an earlier day than yesterday reads the weekday, day and month', async () => {
+      const { element } = await openWith(inProgress(started('2026-11-20', '18:10:00')));
+
+      expect(text(card(element)!.querySelector('.pt-label'))).toBe(
+        'In corso da venerdì 20 novembre alle 18:10',
       );
-
-      const values = Array.from(element.querySelectorAll('.pt-summary dd')).map((v) => text(v));
-
-      expect(values[0]).toBe('Ieri, domenica 22 novembre, alle 20:00');
-      expect(values[2]).toBe('Senza luoghi');
     });
 
     it('"Termina ora" of a trip started today ends it at once, with no dialog, and shows the ended trip', async () => {
@@ -628,13 +537,17 @@ describe('DriverHome', () => {
       http.verify();
     });
 
-    it('after 24 hours there is no "Termina ora", only "Terminato alle…"', async () => {
+    it('after 24 hours the card reads "In corso da ieri alle <time>", has no "Termina ora", the main button is "Terminato alle…" and the menu keeps only "Elimina"', async () => {
       const { fixture, element, endUrl } = await openWith(
         inProgress(started(YESTERDAY, '08:00:00')),
       );
 
+      expect(text(card(element)!.querySelector('.pt-label'))).toBe('In corso da ieri alle 08:00');
       expect(button(element, 'Termina ora')).toBeUndefined();
-      await click(fixture, button(element, 'Terminato alle…'));
+      expect(text(card(element)!.querySelector('.pt-btn--xl'))).toBe('Terminato alle…');
+      expect(menuItems(element)).toEqual(['Elimina']);
+
+      await click(fixture, card(element)!.querySelector<HTMLElement>('.pt-btn--xl')!);
 
       await vi.waitFor(() => expect(endUrl()).toBe(TYPED_END_PAGE));
     });
@@ -660,7 +573,7 @@ describe('DriverHome', () => {
       await settle(fixture);
 
       expect(notice(element)).toBe('Hai già un viaggio dalle 08:00.');
-      expect(titles(element)).toContain('In corso');
+      expect(card(element)).not.toBeNull();
       expect(openEnded).not.toHaveBeenCalled();
     });
 
@@ -674,7 +587,7 @@ describe('DriverHome', () => {
       expect(notice(element)).toBe(
         'Non è stato possibile terminare il viaggio. Chiama la segreteria.',
       );
-      expect(titles(element)).toContain('In corso');
+      expect(card(element)).not.toBeNull();
     });
 
     it('an end that is stale goes to the end page', async () => {
@@ -707,7 +620,7 @@ describe('DriverHome', () => {
       await settle(fixture);
 
       expect(notice(element)).toBe('Connessione persa. Riprova.');
-      expect(titles(element)).toContain('In corso');
+      expect(card(element)).not.toBeNull();
     });
 
     it('"Elimina" asks first and "Annulla" sends nothing', async () => {
@@ -739,7 +652,7 @@ describe('DriverHome', () => {
       reread.flush(HOME);
       await settle(fixture);
 
-      expect(titles(element)).not.toContain('In corso');
+      expect(card(element)).toBeNull();
       expect(element.querySelector('dialog')).toBeNull();
     });
 
@@ -754,7 +667,7 @@ describe('DriverHome', () => {
       await settle(fixture);
 
       expect(notice(element)).toBe('Si è verificato un errore. Riprova tra poco.');
-      expect(titles(element)).not.toContain('In corso');
+      expect(card(element)).toBeNull();
       expect(scrolled).toEqual([element.querySelector('main > app-notice')]);
 
       facade.reloadHome();
@@ -803,7 +716,7 @@ describe('DriverHome', () => {
 
         expect(lines).toEqual([
           ['Magazzino A → Cantiere X', 'AB123CD', 'Scade tra 5 giorni'],
-          ['Senza luoghi', 'AB123CD + XA456ZZ', 'Scade domani'],
+          ['Nessun luogo', 'AB123CD + XA456ZZ', 'Scade domani'],
           ['Magazzino A → Cantiere X', 'AB123CD + XA456ZZ', 'Scade oggi'],
         ]);
       });
@@ -815,26 +728,129 @@ describe('DriverHome', () => {
       });
     });
 
-    it('"Ripeti un viaggio" comes last, after "Da fare"', async () => {
-      const planned = [{ trip: tripDto('Comune di Penne'), daysToExpiry: 5 }];
+    describe('Ultimo viaggio', () => {
+      const lastEnded = (
+        extra: Partial<Trip> = {},
+        missingDocuments: ('DeliveryNote' | 'DeliverySlip' | 'WasteForm')[] = [],
+      ) => ({
+        trip: started(TODAY, '07:30:00', {
+          id: 't9',
+          state: 'Ended',
+          end: '11:40:00',
+          number: 128,
+          ...extra,
+        }),
+        missingDocuments,
+      });
+      const last = (element: HTMLElement) =>
+        element.querySelector<HTMLElement>('main > section:has(.pt-card)');
 
-      const { element } = await openWith({
-        ...HOME,
-        planned,
-        repeatableTrips: [trip('Calcestruzzi Vestina S.p.A.')],
+      it.each([
+        ['today', TODAY, 'Concluso oggi alle 11:40 · n. 128'],
+        ['yesterday', YESTERDAY, 'Concluso ieri alle 11:40 · n. 128'],
+        ['another day', '2026-11-20', 'Concluso venerdì 20 novembre alle 11:40 · n. 128'],
+      ])('with no trip in progress shows the last ended trip, ended %s', async (_, day, label) => {
+        const { element } = await openWith({ ...HOME, lastEnded: lastEnded({ day }) });
+
+        expect(titles(element)).toEqual(['Ultimo viaggio']);
+        const card = last(element)!;
+        expect(text(card.querySelector('.pt-label'))).toBe(label);
+        expect(text(card.querySelector('.pt-title'))).toBe('Calcestruzzi Vestina S.p.A.');
+        expect(text(card.querySelector('.pt-muted'))).toBe('Magazzino A → Cantiere X');
+        expect(card.querySelector('.pt-pill--warn')).toBeNull();
       });
 
-      expect(titles(element)).toEqual(['Da fare', 'Ripeti un viaggio']);
+      it('names the first missing document in a warning pill', async () => {
+        const { element } = await openWith({
+          ...HOME,
+          lastEnded: lastEnded({}, ['DeliverySlip', 'WasteForm']),
+        });
+
+        expect(text(last(element)!.querySelector('.pt-pill--warn'))).toBe('Manca la bolla');
+      });
+
+      it('a tap on the card opens the documents of the trip', async () => {
+        const { fixture, element } = await openWith({ ...HOME, lastEnded: lastEnded() });
+
+        const link = last(element)!.querySelector<HTMLAnchorElement>('a')!;
+        expect(link.getAttribute('href')).toBe('/driver/trips/t9/documents');
+
+        await click(fixture, link);
+
+        await vi.waitFor(() =>
+          expect(TestBed.inject(Router).url).toBe('/driver/trips/t9/documents'),
+        );
+      });
+
+      it('"Ripeti", with its own icon, opens "Nuovo viaggio" with the answers of that trip', async () => {
+        const { facade, fixture, element } = await openWith({ ...HOME, lastEnded: lastEnded() });
+        const repeat = Array.from(last(element)!.querySelectorAll('button')).find(
+          (candidate) => text(candidate) === 'Ripeti',
+        )!;
+
+        expect(repeat.querySelector('use')?.getAttribute('href')).toContain('#repeat');
+        await click(fixture, repeat);
+
+        await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/driver/new-trip'));
+        expect(facade.takeRepeat()).toEqual({
+          vehicle: vehicle('AB123CD'),
+          trailer: vehicle('XA456ZZ', 'Trailer'),
+          customer: {
+            id: 'Calcestruzzi Vestina S.p.A.',
+            companyName: 'Calcestruzzi Vestina S.p.A.',
+            vatNumber: null,
+          },
+          pickup: place('Magazzino A'),
+          delivery: { ...place('Cantiere X'), municipality: 'Chieti Scalo' },
+        });
+        expect(http.match((r) => r.method !== 'GET')).toEqual([]);
+      });
+
+      it('is not shown while a trip is in progress', async () => {
+        const { element } = await openWith({
+          ...inProgress(started(TODAY, '07:30:00')),
+          lastEnded: lastEnded(),
+        });
+
+        expect(titles(element)).not.toContain('Ultimo viaggio');
+        expect(text(element)).not.toContain('Concluso');
+      });
+
+      it('"Da fare" comes after "Ultimo viaggio"', async () => {
+        const planned = [{ trip: tripDto('Comune di Penne'), daysToExpiry: 5 }];
+
+        const { element } = await openWith({ ...HOME, planned, lastEnded: lastEnded() });
+
+        expect(titles(element)).toEqual(['Ultimo viaggio', 'Da fare']);
+      });
     });
 
-    it('"Ripeti un viaggio" is hidden while a trip is in progress', async () => {
-      const { element } = await openWith({
-        ...inProgress(started(TODAY, '07:30:00')),
-        repeatableTrips: [trip('Calcestruzzi Vestina S.p.A.')],
+    describe('with nothing to show', () => {
+      it('shows an empty card with no trip, nothing in progress and nothing planned', async () => {
+        const { element } = await openWith(HOME);
+
+        const empty = element.querySelector('main > .pt-empty')!;
+        expect(text(empty.querySelector('.pt-title'))).toBe('Nessun viaggio');
+        expect(text(empty.querySelector('.pt-muted'))).toBe(
+          'Tocca «Nuovo viaggio» per inserire il primo.',
+        );
       });
 
-      expect(titles(element)).toEqual(['In corso']);
-      expect(text(element)).not.toContain('Ripeti un viaggio');
+      it('shows only "Da fare" with planned trips and no ended trip', async () => {
+        const { element } = await openWith({
+          ...HOME,
+          planned: [{ trip: tripDto('Comune di Penne'), daysToExpiry: 5 }],
+        });
+
+        expect(titles(element)).toEqual(['Da fare']);
+        expect(element.querySelector('.pt-empty')).toBeNull();
+      });
+
+      it('shows no empty card with a trip in progress and nothing else', async () => {
+        const { element } = await openWith(inProgress(started(TODAY, '07:30:00')));
+
+        expect(element.querySelector('.pt-empty')).toBeNull();
+      });
     });
   });
 });

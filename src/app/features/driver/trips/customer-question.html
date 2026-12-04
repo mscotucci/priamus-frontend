@@ -25,14 +25,7 @@
       (click)="pick(item)"
     />
     <span class="pt-tile pt-tile--primary"><app-icon name="building" /></span>
-    <span class="min-w-0 flex-1"
-      >{{ item.companyName }}
-      @if (item.vatNumber) {
-        <span class="pt-choice__hint">{{
-          'driver.newTrip.customer.vat' | translate: { vat: item.vatNumber }
-        }}</span>
-      }
-    </span>
+    <span class="min-w-0 flex-1">{{ item.companyName }}</span>
   </label>
 }
 @if (facade.customersFailed()) {

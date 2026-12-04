@@ -1,11 +1,7 @@
 <header class="pt-appbar sticky top-0 z-10">
-  <a
-    class="pt-btn pt-btn--icon pt-btn--lg"
-    routerLink="/driver"
-    [attr.aria-label]="'driver.myTrips.back' | translate"
-    ><app-icon name="arrow-left"
-  /></a>
+  <span></span>
   <h1 class="pt-appbar__title">{{ 'driver.myTrips.title' | translate }}</h1>
+  <span></span>
 </header>
 <main class="mx-auto flex w-full max-w-[640px] flex-1 flex-col gap-5 p-5 min-[900px]:p-8">
   @if (facade.myTripsLoading()) {
@@ -23,7 +19,17 @@
         {{ 'common.actions.retry' | translate }}
       </button>
     </app-notice>
-  } @else if (facade.myTrips()) {
+  } @else if (facade.myTrips(); as read) {
+    <div class="grid grid-cols-2 gap-3">
+      <div class="pt-card">
+        <span class="pt-label">{{ 'driver.myTrips.counters.today' | translate }}</span>
+        <div class="pt-stat__value">{{ endedToday() }}</div>
+      </div>
+      <div class="pt-card">
+        <span class="pt-label">{{ 'driver.myTrips.counters.lastSevenDays' | translate }}</span>
+        <div class="pt-stat__value">{{ read.trips.length }}</div>
+      </div>
+    </div>
     @if (completed(); as number) {
       <p class="pt-notice pt-notice--success m-0">
         {{ 'driver.myTrips.completed' | translate: { number } }}
@@ -62,8 +68,10 @@
         </section>
       }
     }
+    <p class="pt-muted m-0 text-center">{{ 'driver.myTrips.footer' | translate }}</p>
   }
 </main>
+<app-driver-nav [missingDocuments]="facade.tripsMissingDocuments()" />
 
 <ng-template #tripCard let-item let-older="older">
   @let trip = item.trip;
@@ -91,7 +99,7 @@
         </p>
       </div>
       <p class="pt-muted m-0">
-        {{ places(trip) ?? ('driver.myTrips.noPlaces' | translate) }}
+        {{ places(trip) ?? ('driver.trip.noPlaces' | translate) }}
       </p>
       <p class="pt-muted m-0">
         <span class="pt-mono">{{ trip.vehicle.licensePlate }}</span>

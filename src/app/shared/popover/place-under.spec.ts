@@ -22,6 +22,7 @@ describe('placeUnder', () => {
     menu.dispatchEvent(Object.assign(new Event('toggle'), { newState: 'closed' }));
     button.remove();
     menu.remove();
+    vi.restoreAllMocks();
   });
 
   const scroll = (target: EventTarget) => target.dispatchEvent(new Event('scroll'));
@@ -33,6 +34,21 @@ describe('placeUnder', () => {
     expect(menu.style.left).toBe('40px');
     expect(menu.style.maxHeight).toBe('calc(100dvh - 112px)');
     expect(menu.style.maxWidth).toBe('calc(100vw - 48px)');
+  });
+
+  it('aligned at the end, ends the menu at the right edge of its button, within the window', () => {
+    vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({
+      bottom: 100,
+      right: 340,
+    } as DOMRect);
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(375);
+
+    placeUnder(button, menu, 'end');
+
+    expect(menu.style.top).toBe('104px');
+    expect(menu.style.right).toBe('35px');
+    expect(menu.style.left).toBe('');
+    expect(menu.style.maxWidth).toBe('332px');
   });
 
   it('closes the menu when a container of the page scrolls', () => {

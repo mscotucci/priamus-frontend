@@ -11,6 +11,7 @@ import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { Icon } from '../../../shared/components/icon/icon';
 import { Notice } from '../../../shared/components/notice/notice';
+import { DriverNav } from './driver-nav';
 import { dayKind, durationKey, durationMinutes, placesOf } from './trip-times';
 import { MyTrips, Trip } from './trips-api';
 import { TripsFacade } from './trips-facade';
@@ -25,7 +26,7 @@ interface DayGroup {
 /** "I miei viaggi": the driver's older trips that miss a document, then the ended trips of the last seven days, grouped by the day they started. */
 @Component({
   selector: 'app-my-trips-page',
-  imports: [RouterLink, DecimalPipe, NgTemplateOutlet, TranslatePipe, Icon, Notice],
+  imports: [RouterLink, DecimalPipe, NgTemplateOutlet, TranslatePipe, Icon, Notice, DriverNav],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-1 flex-col' },
   templateUrl: './my-trips-page.html',
@@ -52,10 +53,17 @@ export class MyTripsPage {
     return groups;
   });
 
+  /** The ended trips of the server's today, the same day the list titles "Oggi". */
+  protected readonly endedToday = computed(() => {
+    const read = this.facade.myTrips();
+    return read?.trips.filter((item) => item.trip.day === read.today).length ?? 0;
+  });
+
   /** The number of the old trip whose last missing document was just attached, which the notice names. */
   protected readonly completed = signal(this.facade.takeCompleted());
 
   constructor() {
+    this.facade.needHome();
     this.facade.needMyTrips();
   }
 

@@ -15,7 +15,6 @@ const SETS = [
   'driver.documents.name',
   'driver.documents.remove.of',
   'driver.ended.documents.the',
-  'driver.home.inProgress.documents.attached',
   'driver.home.inProgress.documents.missing',
 ];
 

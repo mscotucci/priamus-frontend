@@ -16,7 +16,9 @@ import { NoticeContent } from '../../../core/api/api-error';
 import { Dialog } from '../../../shared/components/dialog/dialog';
 import { Icon } from '../../../shared/components/icon/icon';
 import { Notice } from '../../../shared/components/notice/notice';
-import { RepeatableTrip } from './new-trip-answers';
+import { placeUnder } from '../../../shared/popover/place-under';
+import { DriverNav } from './driver-nav';
+import { repeatableOf } from './new-trip-answers';
 import { bringNoticeIntoView, outcomeNotice } from './trip-notices';
 import {
   TripEndAsks,
@@ -28,10 +30,10 @@ import {
   startedAt,
   timeOf,
 } from './trip-times';
-import { DriverHome as DriverHomeRead, Trip } from './trips-api';
+import { DriverHome as DriverHomeRead, Trip, TripDocument } from './trips-api';
 import { ActOutcome, TripsFacade } from './trips-facade';
 
-const SHOWN = 4;
+const MENU_ID = 'driver-home-trip-menu';
 
 type InProgressDocuments = NonNullable<DriverHomeRead['inProgress']>['documents'];
 
@@ -45,7 +47,7 @@ interface EndNowDialog {
 
 @Component({
   selector: 'app-driver-home',
-  imports: [RouterLink, TranslatePipe, Icon, Notice, Dialog],
+  imports: [RouterLink, TranslatePipe, Icon, Notice, Dialog, DriverNav],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-1 flex-col' },
   templateUrl: './driver-home.html',
@@ -58,15 +60,9 @@ export class DriverHome {
   private readonly injector = inject(Injector);
   protected readonly today = capitalized(formatDate(new Date(), 'EEEE d MMMM', this.locale));
 
-  /** The first four repeatable trips, or all of them after "Mostra tutti". */
-  private readonly showAll = signal(false);
-  protected readonly shown = computed(() => {
-    const trips = this.facade.home()?.repeatableTrips ?? [];
-    return this.showAll() ? trips : trips.slice(0, SHOWN);
-  });
-  protected readonly hasMore = computed(
-    () => !this.showAll() && (this.facade.home()?.repeatableTrips.length ?? 0) > SHOWN,
-  );
+  protected readonly MENU_ID = MENU_ID;
+  /** Whether the "⋯" menu of the trip in progress is open. */
+  protected readonly menuOpen = signal(false);
 
   /** What an act of the home refused or could not do; null when nothing is to be told. */
   protected readonly notice = signal<NoticeContent | null>(null);
@@ -96,41 +92,56 @@ export class DriverHome {
 
   protected readonly places = placesOf;
 
-  /** A required document with no file is still to attach. */
-  protected hasMissing(documents: InProgressDocuments): boolean {
-    return documents.some((item) => item.required && item.attachmentCount === 0);
+  protected place(button: HTMLElement, menu: HTMLElement): void {
+    placeUnder(button, menu, 'end');
   }
 
-  /** What the required documents have and lack, "DDT allegato · manca il formulario rifiuti"; documents not required are left out. */
-  protected documentsText(documents: InProgressDocuments): string {
-    const required = documents.filter((item) => item.required);
-    const phrase = (kind: 'attached' | 'missing', document: string) =>
-      this.translate.instant(
-        `driver.home.inProgress.documents.${kind}.${document.toLowerCase()}`,
-      ) as string;
-    const parts = [
-      ...required
-        .filter((item) => item.attachmentCount > 0)
-        .map((item) => phrase('attached', item.document)),
-      ...required
-        .filter((item) => item.attachmentCount === 0)
-        .map((item) => phrase('missing', item.document)),
-    ];
-    if (parts.length === 0) {
-      return this.translate.instant('driver.home.inProgress.documents.none');
-    }
-    const text = parts.join(' · ');
+  protected onMenuToggle(event: Event): void {
+    this.menuOpen.set((event as ToggleEvent).newState === 'open');
+  }
+
+  /** What the required documents of the trip in progress lack, "Manca il DDT"; empty when none is missing. */
+  protected missingInProgress(documents: InProgressDocuments): string {
+    return this.missingText(
+      documents
+        .filter((item) => item.required && item.attachmentCount === 0)
+        .map((item) => item.document),
+    );
+  }
+
+  /** The documents that are missing, "Manca il DDT" or "Manca il DDT · manca la bolla"; empty for none. */
+  protected missingText(documents: TripDocument[]): string {
+    const text = documents
+      .map(
+        (document) =>
+          this.translate.instant(
+            `driver.home.inProgress.documents.missing.${document.toLowerCase()}`,
+          ) as string,
+      )
+      .join(' · ');
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
 
-  /** "Oggi alle <time>", "Ieri, <weekday> <day> <month>, alle <time>" or "<weekday> <day> <month>, alle <time>". */
+  /** "In corso dalle <time>", "In corso da ieri alle <time>" or "In corso da <weekday> <day> <month> alle <time>". */
   protected startedText(trip: Trip): { key: string; params: Record<string, string> } {
-    const kind = kindOf(trip);
     return {
-      key: `driver.home.inProgress.started.${kind}`,
+      key: `driver.home.inProgress.started.${kindOf(trip)}`,
       params: {
         date: formatDate(startedAt(trip)!, 'EEEE d MMMM', this.locale),
         time: timeOf(trip),
+      },
+    };
+  }
+
+  /** "Concluso oggi alle <time> · n. <number>", "Concluso ieri …" or "Concluso <weekday> <day> <month> …". */
+  protected concludedText(trip: Trip): { key: string; params: Record<string, string | number> } {
+    const day = trip.day ?? '';
+    return {
+      key: `driver.home.lastEnded.concluded.${kindOf(trip)}`,
+      params: {
+        date: formatDate(`${day}T00:00:00`, 'EEEE d MMMM', this.locale),
+        time: (trip.end ?? '').slice(0, 5),
+        number: trip.number ?? '',
       },
     };
   }
@@ -180,12 +191,9 @@ export class DriverHome {
     }
   }
 
-  protected repeat(trip: RepeatableTrip): void {
-    void this.facade.repeat(trip);
-  }
-
-  protected displayAll(): void {
-    this.showAll.set(true);
+  /** "Ripeti": opens "Nuovo viaggio" with the answers of the last ended trip. */
+  protected repeat(trip: Trip): void {
+    void this.facade.repeat(repeatableOf(trip));
   }
 
   /** "Termina ora": the end page when the end asks a measure, the end at once when it asks nothing. */

@@ -25,6 +25,7 @@ import {
   TripVehicle,
 } from './new-trip-answers';
 import { NewTripPage } from './new-trip-page';
+import type { DriverHome } from './trips-api';
 import { NewTrip } from './trips-api';
 import { Trips } from './trips';
 import { TripsFacade } from './trips-facade';
@@ -34,6 +35,7 @@ registerLocaleData(localeIt);
 const NEW_TRIP_URL = '/api/operations/driver/new-trip';
 const CUSTOMERS_URL = '/api/operations/driver/customers';
 const QUESTIONS_URL = '/api/operations/driver/trip-questions';
+const HOME_URL = '/api/operations/driver/home';
 const CHECK_URL = '/api/operations/driver/answers-check';
 const TRIPS_URL = '/api/operations/driver/trips/';
 const isVehicles = (request: HttpRequest<unknown>) =>
@@ -83,11 +85,23 @@ const FLAT_CONTRACT: TripQuestions = {
 const ALL_HOLD = { vehicle: true, trailer: true, customer: true, pickup: true, delivery: true };
 const REFUSED = { status: 500, statusText: 'Server Error' };
 
+const HOME_READ: DriverHome = {
+  firstName: 'Marco',
+  lastName: 'Di Tullio',
+  inProgress: null,
+  planned: [],
+  repeatableTrips: [],
+  lastEnded: null,
+  tripsMissingDocuments: 0,
+};
+
 const text = (element: Element | null | undefined) =>
   element?.textContent?.replace(/\s+/g, ' ').trim();
 
 /** The trip "Ripeti un viaggio" starts from, set by the test before the home stub is tapped. */
 let repeating: RepeatableTrip;
+/** The repeatable trips the home read of the page answers with. */
+let repeatable: RepeatableTrip[];
 
 @Component({
   template: '<button type="button" (click)="repeat()">repeat</button>',
@@ -106,6 +120,7 @@ describe('NewTripPage', () => {
 
   beforeEach(() => {
     scrolled = [];
+    repeatable = [];
     stubModalDialog();
     stubScrollIntoView((element) => scrolled.push(element));
     const user: CurrentUser = { ...userWithRole('Driver'), driverId: 'd1' };
@@ -154,6 +169,7 @@ describe('NewTripPage', () => {
     });
     await settle(harness.fixture);
     http.match(isVehicles).forEach((request) => request.flush(vehicles));
+    http.expectOne(HOME_URL).flush({ ...HOME_READ, repeatableTrips: repeatable });
     await settle(harness.fixture);
     return { harness, element: harness.routeNativeElement as HTMLElement };
   };
@@ -180,6 +196,8 @@ describe('NewTripPage', () => {
     text(questions(opened)[index].querySelector('.pt-question__title'));
 
   const currents = (opened: Opened) => questions(opened).map((s) => s.getAttribute('aria-current'));
+
+  const isCheckRequest = (request: HttpRequest<unknown>) => request.url === CHECK_URL;
 
   const url = () => TestBed.inject(Router).url;
 
@@ -589,7 +607,7 @@ describe('NewTripPage', () => {
         Array.from(opened.element.querySelectorAll('app-customer-question .pt-choice')).map((c) =>
           text(c),
         ),
-      ).toEqual(['Calcestruzzi Vestina S.p.A. P.IVA 01234567897', 'Comune di Penne']);
+      ).toEqual(['Calcestruzzi Vestina S.p.A.', 'Comune di Penne']);
       expect(text(opened.element)).toContain(
         "Se non vedi il cliente, aggiorna l'elenco. Se ancora non c'è, chiama la segreteria: deve avere un contratto valido oggi.",
       );
@@ -1173,6 +1191,24 @@ describe('NewTripPage', () => {
       http.match(() => true);
     });
 
+    it('the button is offered only once the arrival check of a repeat has answered', async () => {
+      const harness = await tapCard(REPEATED);
+      http.expectOne(NEW_TRIP_URL).flush(PROPOSAL);
+      http.expectOne(HOME_URL).flush({ ...HOME_READ, repeatableTrips: [REPEATED] });
+      await settle(harness.fixture);
+      const buttons = () =>
+        (harness.routeNativeElement as HTMLElement).querySelectorAll('main > button');
+
+      expect(buttons()).toHaveLength(0);
+
+      http.expectOne(isCheck).flush(ALL_HOLD);
+      http.expectOne(isQuestions).flush(PAIR_CONTRACT);
+      await settle(harness.fixture);
+
+      expect(buttons()).toHaveLength(1);
+      http.match(() => true);
+    });
+
     it('a repeat is used once: "Nuovo viaggio" opened again afterwards starts clean', async () => {
       const opened = await openRepeated();
       await opened.harness.navigateByUrl('/driver');
@@ -1189,6 +1225,238 @@ describe('NewTripPage', () => {
       expect(currents(again)).toEqual(['step', null, null]);
       expect(lines(again, 1)).toEqual([]);
       http.match(() => true);
+    });
+  });
+
+  describe('"Ripeti un viaggio" on the page', () => {
+    const OTHER: RepeatableTrip = {
+      vehicle: TRACTOR,
+      trailer: TRAILER,
+      customer: VESTINA,
+      pickup: MAGAZZINO,
+      delivery: CANTIERE,
+    };
+    const NO_PLACES: RepeatableTrip = {
+      vehicle: FREE_TRACTOR,
+      trailer: null,
+      customer: PENNE,
+      pickup: null,
+      delivery: null,
+    };
+    let opened: Opened;
+
+    const repeatButton = () =>
+      Array.from(opened.element.querySelectorAll<HTMLButtonElement>('main > button')).find(
+        (button) => text(button)?.startsWith('Ripeti un viaggio'),
+      );
+    const dialog = () => opened.element.querySelector<HTMLDialogElement>('app-dialog dialog');
+    const cards = () =>
+      Array.from(opened.element.querySelectorAll<HTMLButtonElement>('app-dialog .pt-choice'));
+    const openDialog = async () => {
+      await click(opened, repeatButton());
+    };
+
+    beforeEach(async () => {
+      repeatable = [OTHER, NO_PLACES];
+      opened = await openComplete();
+    });
+
+    it('shows one outline button with icon and label above the questions when the driver has repeatable trips', async () => {
+      const button = repeatButton()!;
+      expect(button.classList.contains('pt-btn--outline')).toBe(true);
+      expect(button.querySelector('app-icon use')?.getAttribute('href')).toContain('repeat');
+      expect(text(button)).toBe('Ripeti un viaggio');
+      expect(button.nextElementSibling?.tagName.toLowerCase()).toBe('app-trip-question');
+      expect(opened.element.querySelectorAll('main > button')).toHaveLength(1);
+    });
+
+    it('opens a dialog with the line and every repeatable trip: customer, places, plates', async () => {
+      await openDialog();
+
+      expect(text(dialog()!.querySelector('.pt-title'))).toBe('Ripeti un viaggio');
+      expect(text(dialog()!.querySelector('.pt-dialog__head .pt-muted'))).toBe(
+        'Le risposte del viaggio scelto prendono il posto di quelle date.',
+      );
+      expect(
+        cards().map((card) => [
+          card.querySelector('.min-w-0')?.firstChild?.textContent?.trim(),
+          ...Array.from(card.querySelectorAll('.pt-choice__hint')).map((hint) => text(hint)),
+        ]),
+      ).toEqual([
+        ['Calcestruzzi Vestina S.p.A.', 'Magazzino A → Cantiere X', 'AB123CD + XA456ZZ'],
+        ['Comune di Penne', 'Nessun luogo', 'AB999CD'],
+      ]);
+      expect(dialog()!.querySelector('.overflow-y-auto')).not.toBeNull();
+      expect(text(dialog()!.querySelector('.pt-dialog__actions'))).toBe('Annulla');
+    });
+
+    it('a tap closes the dialog and the form takes that trip in place of the answers given', async () => {
+      await openDialog();
+
+      await click(opened, cards()[0]);
+      http.expectOne(isCheckRequest).flush(ALL_HOLD);
+      http
+        .expectOne((r) => r.url === QUESTIONS_URL && r.params.get('customerId') === 'c1')
+        .flush(PAIR_CONTRACT);
+      await settle(opened.harness.fixture);
+
+      expect(dialog()).toBeNull();
+      expect(lines(opened, 0)).toEqual(['AB123CD + XA456ZZ']);
+      expect(lines(opened, 1)).toEqual(['Calcestruzzi Vestina S.p.A.']);
+      expect(lines(opened, 2)).toEqual(['Magazzino A, Penne', '→ Cantiere X, Chieti Scalo']);
+      expect(currents(opened)).toEqual([null, null, null]);
+    });
+
+    it('an answer that no longer holds is left open to answer', async () => {
+      await openDialog();
+
+      await click(opened, cards()[0]);
+      http.expectOne(isCheckRequest).flush({ ...ALL_HOLD, customer: false });
+      http.expectOne((r) => r.url === QUESTIONS_URL).flush(PAIR_CONTRACT);
+      await settle(opened.harness.fixture);
+
+      expect(currents(opened)).toEqual([null, 'step', null]);
+      expect(lines(opened, 0)).toEqual(['AB123CD + XA456ZZ']);
+      expect(lines(opened, 1)).toEqual([]);
+    });
+
+    it('the page counts as edited: leaving asks for confirmation', async () => {
+      await openDialog();
+      await click(opened, cards()[0]);
+      http.expectOne(isCheckRequest).flush(ALL_HOLD);
+      http.expectOne((r) => r.url === QUESTIONS_URL).flush(PAIR_CONTRACT);
+      await settle(opened.harness.fixture);
+
+      void opened.harness.navigateByUrl('/driver');
+      await settle(opened.harness.fixture);
+
+      expect(url()).toBe('/driver/new-trip');
+      expect(text(leaveDialog(opened))).toContain('Uscire senza salvare?');
+    });
+
+    it('when the answers check fails the dialog closes and the answers stay', async () => {
+      await openDialog();
+
+      await click(opened, cards()[0]);
+      http.expectOne(isCheckRequest).flush(null, REFUSED);
+      http.expectOne((r) => r.url === QUESTIONS_URL).flush(PAIR_CONTRACT);
+      await settle(opened.harness.fixture);
+
+      expect(dialog()).toBeNull();
+      expect(lines(opened, 1)).toEqual(['Comune di Penne']);
+      expect(lines(opened, 0)).toEqual(['CD456EF · Ribaltabile Menci']);
+      expect(text(notice(opened))).toBe('Si è verificato un errore. Riprova tra poco.');
+    });
+
+    it('a contract read in flight still applies when the pick fails its check', async () => {
+      await click(opened, modifyOf(opened, 1));
+      await flushCustomers(opened, { recent: [VESTINA], others: [PENNE] });
+      await click(opened, customerCard(opened, VESTINA.companyName).querySelector('input'));
+      const inFlight = http.expectOne(
+        (r) => r.url === QUESTIONS_URL && r.params.get('customerId') === 'c1',
+      );
+
+      await openDialog();
+      await click(opened, cards()[1]);
+      http.expectOne(isCheckRequest).flush(null, REFUSED);
+      http
+        .expectOne((r) => r.url === QUESTIONS_URL && r.params.get('customerId') === 'c2')
+        .flush(FLAT_CONTRACT);
+      await settle(opened.harness.fixture);
+      inFlight.flush(PAIR_CONTRACT);
+      await settle(opened.harness.fixture);
+
+      expect(lines(opened, 1)).toEqual(['Calcestruzzi Vestina S.p.A.']);
+    });
+
+    it('a contract read that answers after a pick is discarded', async () => {
+      await click(opened, modifyOf(opened, 1));
+      await flushCustomers(opened, { recent: [VESTINA], others: [PENNE] });
+      await click(opened, customerCard(opened, VESTINA.companyName).querySelector('input'));
+      const stale = http.expectOne(
+        (r) => r.url === QUESTIONS_URL && r.params.get('customerId') === 'c1',
+      );
+
+      await openDialog();
+      await click(opened, cards()[1]);
+      http.expectOne(isCheckRequest).flush(ALL_HOLD);
+      http
+        .expectOne((r) => r.url === QUESTIONS_URL && r.params.get('customerId') === 'c2')
+        .flush(FLAT_CONTRACT);
+      await settle(opened.harness.fixture);
+      stale.flush(PAIR_CONTRACT);
+      await settle(opened.harness.fixture);
+
+      expect(lines(opened, 0)).toEqual(['AB999CD']);
+      expect(lines(opened, 1)).toEqual(['Comune di Penne']);
+    });
+
+    it('"Annulla" closes the dialog and leaves the answers unchanged', async () => {
+      await openDialog();
+
+      await click(opened, dialog()!.querySelector('.pt-dialog__actions button'));
+
+      expect(dialog()).toBeNull();
+      expect(lines(opened, 1)).toEqual(['Comune di Penne']);
+      http.expectNone(isCheckRequest);
+    });
+
+    it('Escape closes the dialog and leaves the answers unchanged', async () => {
+      await openDialog();
+
+      dialog()!.dispatchEvent(new Event('cancel', { cancelable: true }));
+      await settle(opened.harness.fixture);
+
+      expect(dialog()).toBeNull();
+      expect(lines(opened, 1)).toEqual(['Comune di Penne']);
+      http.expectNone(isCheckRequest);
+    });
+  });
+
+  describe('"Ripeti un viaggio" without repeatable trips', () => {
+    it('shows no button', async () => {
+      const opened = await openComplete();
+
+      expect(
+        Array.from(opened.element.querySelectorAll('main > button')).map((button) => text(button)),
+      ).toEqual([]);
+    });
+  });
+
+  describe('"Ripeti un viaggio" on a page without answers', () => {
+    let opened: Opened;
+
+    beforeEach(async () => {
+      repeatable = [
+        {
+          vehicle: TRACTOR,
+          trailer: TRAILER,
+          customer: PENNE,
+          pickup: MAGAZZINO,
+          delivery: CANTIERE,
+        },
+      ];
+      opened = await open();
+    });
+
+    it('a pick whose check fails leaves the page not edited', async () => {
+      await click(
+        opened,
+        Array.from(opened.element.querySelectorAll<HTMLButtonElement>('main > button')).find(
+          (button) => text(button)?.startsWith('Ripeti un viaggio'),
+        ),
+      );
+      await click(opened, opened.element.querySelector('app-dialog .pt-choice'));
+      http.expectOne((r) => r.url === CHECK_URL).flush(null, REFUSED);
+      http.expectOne((r) => r.url === QUESTIONS_URL).flush(PAIR_CONTRACT);
+      await settle(opened.harness.fixture);
+
+      expect(text(notice(opened))).toBe('Si è verificato un errore. Riprova tra poco.');
+      await opened.harness.navigateByUrl('/driver');
+      await settle(opened.harness.fixture);
+
+      expect(url()).toBe('/driver');
+      expect(leaveDialog(opened)).toBeNull();
     });
   });
 });

@@ -20,6 +20,7 @@ import { TripsFacade } from './trips-facade';
 registerLocaleData(localeIt);
 
 const URL = '/api/operations/driver/my-trips';
+const HOME_URL = '/api/operations/driver/home';
 
 const vehicle = (plate: string, kind: Trip['vehicle']['kind'] = 'StandaloneVehicle') => ({
   id: plate,
@@ -100,7 +101,22 @@ describe('MyTripsPage', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  const open = async (body: MyTrips | 'failure' | null = null) => {
+  /** Answers the read of the home that gives the bar its count. */
+  const answerHome = (tripsMissingDocuments = 0) => {
+    for (const request of http.match(HOME_URL)) {
+      request.flush({
+        firstName: 'Marco',
+        lastName: 'Di Tullio',
+        inProgress: null,
+        planned: [],
+        repeatableTrips: [],
+        lastEnded: null,
+        tripsMissingDocuments,
+      });
+    }
+  };
+
+  const open = async (body: MyTrips | 'failure' | null = null, missingDocuments = 0) => {
     const harness = await RouterTestingHarness.create('/driver/my-trips');
     harness.detectChanges();
     if (body !== null) {
@@ -111,6 +127,7 @@ describe('MyTripsPage', () => {
         request.flush(body);
       }
     }
+    answerHome(missingDocuments);
     await harness.fixture.whenStable();
     harness.detectChanges();
     return harness.routeNativeElement as HTMLElement;
@@ -141,17 +158,65 @@ describe('MyTripsPage', () => {
     olderMissingDocuments: [],
   };
 
-  it('shows the bar with the back arrow and the title, then the intro', async () => {
+  it('shows the top bar with the centred title only, no back arrow, then the intro', async () => {
     const element = await open(PAGE);
 
     expect(text(element.querySelector('h1'))).toBe('I miei viaggi');
-    const back = element.querySelector<HTMLAnchorElement>('header a')!;
-    expect(back.getAttribute('href')).toBe('/driver');
-    expect(back.getAttribute('aria-label')).toBe('Torna alla home');
+    expect(element.querySelectorAll('header a, header button')).toHaveLength(0);
     expect(text(element.querySelector('main > p'))).toBe(
       'Viaggi conclusi negli ultimi 7 giorni. Tocca un viaggio per i suoi documenti.',
     );
     http.verify();
+  });
+
+  it('shows the counters Oggi and Ultimi 7 giorni at the top as two plain cards that open nothing', async () => {
+    const element = await open(PAGE);
+
+    const first = element.querySelector('main')!.firstElementChild!;
+    const cards = Array.from(first.querySelectorAll('.pt-card'));
+    expect(cards.map((card) => text(card))).toEqual(['Oggi2', 'Ultimi 7 giorni4']);
+    expect(first.querySelectorAll('a, button')).toHaveLength(0);
+  });
+
+  it('counts "Oggi" from the day of the server, not the clock of the phone', async () => {
+    const element = await open({ ...PAGE, today: '2026-11-26' });
+
+    expect(
+      text(element.querySelector('main')!.firstElementChild!.querySelectorAll('.pt-card')[0]),
+    ).toBe('Oggi1');
+  });
+
+  it('ends with the line sending to the secretary, under the list', async () => {
+    const line = 'Per i viaggi più vecchi chiedi alla segreteria.';
+    const withList = await open(PAGE);
+    expect(text(withList.querySelector('main')!.lastElementChild)).toBe(line);
+    expect(withList.querySelector('main')!.lastElementChild!.tagName).toBe('P');
+    http.verify();
+  });
+
+  it('shows the line under the empty state too', async () => {
+    const element = await open({ today: '2026-11-27', trips: [], olderMissingDocuments: [] });
+
+    const main = element.querySelector('main')!;
+    expect(text(main.lastElementChild)).toBe('Per i viaggi più vecchi chiedi alla segreteria.');
+    expect(main.querySelector('.pt-empty')).not.toBeNull();
+  });
+
+  it('shows the bar with the count of the trips missing documents, asked from the home read', async () => {
+    const element = await open(PAGE, 2);
+
+    expect(text(element.querySelector('app-driver-nav .pt-count--warn'))).toBe('2');
+    expect(
+      element.querySelector('app-driver-nav a[aria-current="page"]')?.getAttribute('href'),
+    ).toBe('/driver/my-trips');
+    http.verify();
+  });
+
+  it('shows the bar after the content, and the content as before', async () => {
+    const element = await open(PAGE);
+
+    expect(element.querySelector('main + app-driver-nav nav')).not.toBeNull();
+    expect(element.querySelectorAll('main section')).toHaveLength(3);
   });
 
   it('groups the trips by the day they started, titled from the server today, in the order sent', async () => {
@@ -170,7 +235,7 @@ describe('MyTripsPage', () => {
   it('shows on each card the customer, the number, the places, the plates, the measure and the times', async () => {
     const element = await open(PAGE);
 
-    const cards = Array.from(element.querySelectorAll('.pt-card')).map((card) =>
+    const cards = Array.from(element.querySelectorAll('a.pt-card')).map((card) =>
       Array.from(card.querySelectorAll('.min-w-0 > *')).map((line) => text(line)),
     );
 
@@ -195,7 +260,7 @@ describe('MyTripsPage', () => {
   it('lists what the API sends and never shows a price', async () => {
     const element = await open(PAGE);
 
-    expect(element.querySelectorAll('.pt-card').length).toBe(PAGE.trips.length);
+    expect(element.querySelectorAll('a.pt-card').length).toBe(PAGE.trips.length);
     expect(element.textContent).not.toContain('€');
   });
 
@@ -222,7 +287,7 @@ describe('MyTripsPage', () => {
       ],
     });
 
-    const pills = Array.from(element.querySelectorAll('.pt-card')).map((card) =>
+    const pills = Array.from(element.querySelectorAll('a.pt-card')).map((card) =>
       text(card.querySelector('.pt-pill--warn')),
     );
     expect(pills).toEqual(['Manca un documento', 'Mancano 2 documenti', undefined]);
@@ -317,6 +382,7 @@ describe('MyTripsPage', () => {
       await harness.routeDebugElement!.injector.get(TripsFacade).completeOldTrip(1231);
       harness.detectChanges();
       http.expectOne(URL).flush(PAGE);
+      answerHome();
       await harness.fixture.whenStable();
       harness.detectChanges();
       const element = harness.routeNativeElement as HTMLElement;

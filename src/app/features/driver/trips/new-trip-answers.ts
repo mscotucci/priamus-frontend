@@ -12,6 +12,17 @@ export type AnswersCheck = Schemas['CheckTripAnswersResponse'];
 /** What a past trip offers to do again: its vehicle, trailer, customer and locations. */
 export type RepeatableTrip = Schemas['RepeatableTripDto'];
 
+/** The part of a trip that can be done again: its vehicle, trailer, customer and locations. */
+export function repeatableOf(trip: RepeatableTrip): RepeatableTrip {
+  return {
+    vehicle: trip.vehicle,
+    trailer: trip.trailer,
+    customer: trip.customer,
+    pickup: trip.pickup,
+    delivery: trip.delivery,
+  };
+}
+
 /** The places the driver gave; a side the contract does not ask, or the driver skipped, is null. */
 export interface LocationsAnswer {
   pickup: TripLocation | null;

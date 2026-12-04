@@ -1798,24 +1798,13 @@ export interface components {
         };
         /**
          * @description What the driver home shows: the driver's name, the trip in progress, the planned trips, the trips the
-         *     driver can repeat, how many trips the driver ended today and in the last seven days and how many still
-         *     miss a required document.
+         *     driver can repeat, the driver's last ended trip and how many ended trips still miss a required document.
          */
         GetDriverHomeResponse: {
-            /**
-             * Format: int32
-             * @description How many of the driver's ended trips have a day of today or one of the 6
-             *                 days before.
-             */
-            endedInLastSevenDays: number;
-            /**
-             * Format: int32
-             * @description How many of the driver's ended trips have today as their day.
-             */
-            endedToday: number;
             /** @description The driver's first name. */
             firstName: string;
             inProgress: null | components["schemas"]["InProgressTripDto"];
+            lastEnded: null | components["schemas"]["LastEndedTripDto"];
             /** @description The driver's last name. */
             lastName: string;
             /** @description The planned trips that have not expired, in the order they were added. */
@@ -1863,6 +1852,16 @@ export interface components {
             documents: components["schemas"]["TripDocumentStateDto"][];
             /** @description What ending it asks of the driver, by the contract of the trip day. */
             endAsks: components["schemas"]["TripEndAsks"];
+            /** @description The trip. */
+            trip: components["schemas"]["TripDto"];
+        };
+        /** @description The driver's last ended trip and the required documents it still misses. */
+        LastEndedTripDto: {
+            /**
+             * @description The documents the trip requires that have no file, in the contract's order;
+             *                 empty when none is missing.
+             */
+            missingDocuments: components["schemas"]["TripDocument"][];
             /** @description The trip. */
             trip: components["schemas"]["TripDto"];
         };

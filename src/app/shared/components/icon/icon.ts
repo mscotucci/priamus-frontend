@@ -28,7 +28,10 @@ export type IconName =
   | 'image'
   | 'file'
   | 'download'
-  | 'refresh';
+  | 'refresh'
+  | 'home'
+  | 'repeat'
+  | 'more';
 
 @Component({
   selector: 'app-icon',

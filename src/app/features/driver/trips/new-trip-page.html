@@ -17,6 +17,15 @@
       ><span class="pt-muted">{{ 'driver.newTrip.loading' | translate }}</span>
     </div>
   }
+  @if (repeatable().length > 0) {
+    <button
+      type="button"
+      class="pt-btn pt-btn--lg pt-btn--outline w-full"
+      (click)="repeatOpen.set(true)"
+    >
+      <app-icon name="repeat" />{{ 'driver.newTrip.repeat.button' | translate }}
+    </button>
+  }
   @for (question of questions; track question) {
     <app-trip-question
       [number]="question"
@@ -138,6 +147,48 @@
     </button>
     <button actions type="button" class="pt-btn pt-btn--danger" (click)="decide(true)">
       {{ 'common.leave.discard' | translate }}
+    </button>
+  </app-dialog>
+}
+@if (repeatOpen()) {
+  <app-dialog
+    icon="repeat"
+    tone="primary"
+    [title]="'driver.newTrip.repeat.title' | translate"
+    [line]="'driver.newTrip.repeat.line' | translate"
+    (closeRequested)="repeatOpen.set(false)"
+  >
+    <div class="flex max-h-[50vh] flex-col gap-2 overflow-y-auto">
+      @for (trip of repeatable(); track $index) {
+        <button
+          type="button"
+          class="pt-choice w-full shrink-0 text-left"
+          (click)="repeatHere(trip)"
+        >
+          <span class="pt-tile pt-tile--primary"><app-icon name="building" /></span>
+          <span class="min-w-0 flex-1"
+            >{{ trip.customer.companyName }}
+            <span class="pt-choice__hint">{{
+              places(trip) ?? ('driver.trip.noPlaces' | translate)
+            }}</span>
+            <span class="pt-choice__hint">
+              <span class="pt-mono">{{ trip.vehicle.licensePlate }}</span>
+              @if (trip.trailer; as trailer) {
+                + <span class="pt-mono">{{ trailer.licensePlate }}</span>
+              }
+            </span>
+          </span>
+          <app-icon name="chevron-right" />
+        </button>
+      }
+    </div>
+    <button
+      actions
+      type="button"
+      class="pt-btn pt-btn--lg pt-btn--outline"
+      (click)="repeatOpen.set(false)"
+    >
+      {{ 'driver.newTrip.repeat.cancel' | translate }}
     </button>
   </app-dialog>
 }

@@ -10,6 +10,7 @@ import {
   AnswersCheck,
   NewTripAnswers,
   RepeatableTrip,
+  repeatableOf,
   TripLocation,
   TripQuestions,
   TripVehicle,
@@ -88,7 +89,9 @@ export class TripsFacade {
       : null,
   );
   /** How many ended trips of any age miss a required document; 0 until the home is read. */
-  readonly tripsMissingDocuments = computed(() => this.home()?.tripsMissingDocuments ?? 0);
+  readonly tripsMissingDocuments = computed(() =>
+    this.homeResource.hasValue() ? this.homeResource.value().tripsMissingDocuments : 0,
+  );
   readonly homeLoading = computed(
     () => this.homeNeeded() && this.home() === null && !this.homeFailed(),
   );
@@ -290,16 +293,7 @@ export class TripsFacade {
   /** "Stesso giro": opens "Nuovo viaggio" from the trip just ended, which is forgotten once there. */
   async repeatEnded(): Promise<boolean> {
     const ended = this.endedState();
-    const trip: RepeatableTrip | null =
-      ended === null
-        ? null
-        : {
-            vehicle: ended.vehicle,
-            trailer: ended.trailer,
-            customer: ended.customer,
-            pickup: ended.pickup,
-            delivery: ended.delivery,
-          };
+    const trip = ended === null ? null : repeatableOf(ended);
     this.repeating = trip;
     const arrived = await this.router.navigate(['/driver', 'new-trip']);
     if (arrived) {

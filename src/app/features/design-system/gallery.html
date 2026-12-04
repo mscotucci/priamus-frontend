@@ -96,6 +96,15 @@
       <div class="flex flex-col items-center gap-1">
         <app-icon name="refresh" size="lg" /><span class="pt-muted">refresh</span>
       </div>
+      <div class="flex flex-col items-center gap-1">
+        <app-icon name="home" size="lg" /><span class="pt-muted">home</span>
+      </div>
+      <div class="flex flex-col items-center gap-1">
+        <app-icon name="repeat" size="lg" /><span class="pt-muted">repeat</span>
+      </div>
+      <div class="flex flex-col items-center gap-1">
+        <app-icon name="more" size="lg" /><span class="pt-muted">more</span>
+      </div>
     </div>
     <div class="flex flex-wrap items-center gap-4">
       <app-icon name="truck" size="xs" />
@@ -492,6 +501,23 @@ Consegna al cancello 2, chiedere del capocantiere.</textarea>
           <app-icon name="check" />Conferma viaggio
         </button>
       </div>
+      <p class="pt-muted">
+        Barra di navigazione dell'autista: pt-tabbar (voce corrente, voce rialzata, conteggio)
+      </p>
+      <nav class="pt-tabbar" aria-label="Navigazione">
+        <a class="pt-tabbar__item" href="#" aria-current="page">
+          <span class="pt-tabbar__icon"><app-icon name="home" /></span>Home
+        </a>
+        <a class="pt-tabbar__item pt-tabbar__item--raised" href="#">
+          <span class="pt-tabbar__round"><app-icon name="plus" size="lg" /></span>Nuovo viaggio
+        </a>
+        <a class="pt-tabbar__item" href="#">
+          <span class="pt-tabbar__icon">
+            <app-icon name="route" /><span class="pt-count pt-count--warn">2</span>
+          </span>
+          I miei viaggi
+        </a>
+      </nav>
       <div class="flex flex-col gap-3">
         <button type="button" class="pt-btn pt-btn--xl pt-btn--primary">
           <app-icon name="check" />Conferma viaggio

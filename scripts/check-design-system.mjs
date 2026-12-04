@@ -302,7 +302,7 @@ const checks = [
         ...text('.pt-driver .pt-input--lg', 'field-lg'),
         ...text('.pt-question__title', 'question-title'),
         ...rules
-          .filter((r) => r.selectors.some((s) => s.startsWith('.pt-driver') || /--(xl|solid|stacked)\b|^\.pt-(link|appbar|action|summary|bottombar|section-title)/.test(s)))
+          .filter((r) => r.selectors.some((s) => s.startsWith('.pt-driver') || /--(xl|solid|stacked)\b|^\.pt-(link|appbar|action|summary|bottombar|tabbar|section-title)/.test(s)))
           .filter((r) => /box-shadow/.test(r.body))
           .map((r) => `${r.selectors.join(', ')} has a shadow: the driver look is flat`),
       ];

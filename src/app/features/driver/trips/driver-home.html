@@ -39,67 +39,78 @@
     }
     @if (home.inProgress; as progress) {
       @let trip = progress.trip;
-      <section class="flex flex-col gap-2">
-        <h2 class="pt-section-title">{{ 'driver.home.inProgress.title' | translate }}</h2>
-        <dl class="pt-summary">
-          <div class="pt-summary__row">
-            <span class="pt-tile pt-tile--primary"><app-icon name="clock" /></span>
-            <div>
-              <dt class="pt-label">{{ 'driver.home.inProgress.startedLabel' | translate }}</dt>
-              @let started = startedText(trip);
-              <dd>{{ started.key | translate: started.params }}</dd>
-            </div>
+      @let missing = missingInProgress(progress.documents);
+      <section class="pt-card relative flex flex-col gap-3">
+        <div class="flex items-start gap-3">
+          <div class="min-w-0 flex-1">
+            @let started = startedText(trip);
+            <p class="pt-label m-0">{{ started.key | translate: started.params }}</p>
+            <p class="pt-title m-0">{{ trip.customer.companyName }}</p>
+            <p class="pt-muted m-0">
+              {{ places(trip) ?? ('driver.trip.noPlaces' | translate) }}
+            </p>
           </div>
-          <div class="pt-summary__row">
-            <span class="pt-tile pt-tile--primary"><app-icon name="building" /></span>
-            <div>
-              <dt class="pt-label">{{ 'driver.home.inProgress.customer' | translate }}</dt>
-              <dd>{{ trip.customer.companyName }}</dd>
-            </div>
+          <button
+            #moreButton
+            type="button"
+            class="pt-btn pt-btn--icon pt-btn--lg"
+            aria-haspopup="menu"
+            [attr.aria-label]="'driver.home.inProgress.more' | translate"
+            [attr.popovertarget]="MENU_ID"
+            [attr.aria-expanded]="menuOpen()"
+          >
+            <app-icon name="more" />
+          </button>
+          <div
+            #menu
+            popover
+            class="pt-menu inset-auto m-0"
+            role="menu"
+            [id]="MENU_ID"
+            (beforetoggle)="place(moreButton, menu)"
+            (toggle)="onMenuToggle($event)"
+          >
+            @if (!overdue()) {
+              <button
+                type="button"
+                class="pt-menu__item"
+                role="menuitem"
+                [disabled]="facade.saving()"
+                (click)="menu.hidePopover(); facade.openEnd(trip.id, true)"
+              >
+                {{ 'driver.home.inProgress.endAt' | translate }}
+              </button>
+            }
+            <button
+              type="button"
+              class="pt-menu__item"
+              role="menuitem"
+              [disabled]="facade.saving()"
+              (click)="menu.hidePopover(); removeDialog.set(trip.id)"
+            >
+              {{ 'driver.home.inProgress.remove.button' | translate }}
+            </button>
           </div>
-          <div class="pt-summary__row">
-            <span class="pt-tile pt-tile--primary"><app-icon name="pin" /></span>
-            <div>
-              <dt class="pt-label">{{ 'driver.home.inProgress.places' | translate }}</dt>
-              @if (trip.pickup || trip.delivery) {
-                @if (trip.pickup; as pickup) {
-                  <dd>{{ pickup.name }}, {{ pickup.municipality }}</dd>
-                }
-                @if (trip.delivery; as delivery) {
-                  <dd>→ {{ delivery.name }}, {{ delivery.municipality }}</dd>
-                }
-              } @else {
-                <dd>{{ 'driver.home.repeat.noPlaces' | translate }}</dd>
-              }
-            </div>
-          </div>
-          <div class="pt-summary__row">
-            <span class="pt-tile pt-tile--primary"><app-icon name="truck" /></span>
-            <div>
-              <dt class="pt-label">{{ 'driver.home.inProgress.vehicle' | translate }}</dt>
-              <dd>
-                <span class="pt-mono">{{ trip.vehicle.licensePlate }}</span>
-                @if (trip.trailer; as trailer) {
-                  + <span class="pt-mono">{{ trailer.licensePlate }}</span>
-                }
-              </dd>
-            </div>
-          </div>
-          <a class="pt-summary__row no-underline" [routerLink]="['trips', trip.id, 'documents']">
-            <span
-              class="pt-tile"
-              [class.pt-tile--warn]="hasMissing(progress.documents)"
-              [class.pt-tile--primary]="!hasMissing(progress.documents)"
-              ><app-icon name="file"
-            /></span>
-            <div class="flex-1">
-              <dt class="pt-label">{{ 'driver.home.inProgress.documents.label' | translate }}</dt>
-              <dd>{{ documentsText(progress.documents) }}</dd>
-            </div>
-            <app-icon name="chevron-right" />
+        </div>
+        @if (missing !== '') {
+          <a
+            class="pt-notice pt-notice--warn flex items-center gap-3 no-underline"
+            [routerLink]="['trips', trip.id, 'documents']"
+          >
+            <app-icon name="file" /><span class="flex-1">{{ missing }}</span
+            ><app-icon name="chevron-right" />
           </a>
-        </dl>
-        @if (!overdue()) {
+        }
+        @if (overdue()) {
+          <button
+            type="button"
+            class="pt-btn pt-btn--xl pt-btn--primary w-full"
+            [disabled]="facade.saving()"
+            (click)="facade.openEnd(trip.id, true)"
+          >
+            <app-icon name="clock" />{{ 'driver.home.inProgress.endAt' | translate }}
+          </button>
+        } @else {
           <button
             type="button"
             class="pt-btn pt-btn--xl pt-btn--primary w-full"
@@ -109,68 +120,41 @@
             <app-icon name="check" />{{ 'driver.home.inProgress.endNow.button' | translate }}
           </button>
         }
-        <div class="grid grid-cols-2 gap-2">
+      </section>
+    } @else if (home.lastEnded; as last) {
+      @let trip = last.trip;
+      <section class="flex flex-col gap-2">
+        <h2 class="pt-section-title">{{ 'driver.home.lastEnded.title' | translate }}</h2>
+        <div class="pt-card flex flex-col gap-3">
+          <a
+            class="flex items-start gap-3 text-inherit no-underline"
+            [routerLink]="['trips', trip.id, 'documents']"
+          >
+            <div class="min-w-0 flex-1">
+              @let concluded = concludedText(trip);
+              <p class="pt-label m-0">{{ concluded.key | translate: concluded.params }}</p>
+              <p class="pt-title m-0">{{ trip.customer.companyName }}</p>
+              <p class="pt-muted m-0">
+                {{ places(trip) ?? ('driver.trip.noPlaces' | translate) }}
+              </p>
+              @if (last.missingDocuments.length > 0) {
+                <span class="pt-pill pt-pill--warn mt-1">{{
+                  missingText(last.missingDocuments.slice(0, 1))
+                }}</span>
+              }
+            </div>
+            <app-icon class="self-center" name="chevron-right" />
+          </a>
           <button
             type="button"
-            class="pt-btn pt-btn--lg"
-            [disabled]="facade.saving()"
-            (click)="facade.openEnd(trip.id, true)"
+            class="pt-btn pt-btn--lg pt-btn--outline w-full"
+            (click)="repeat(trip)"
           >
-            {{ 'driver.home.inProgress.endAt' | translate }}
-          </button>
-          <button
-            type="button"
-            class="pt-btn pt-btn--lg"
-            [disabled]="facade.saving()"
-            (click)="removeDialog.set(trip.id)"
-          >
-            {{ 'driver.home.inProgress.remove.button' | translate }}
+            <app-icon name="repeat" />{{ 'driver.home.lastEnded.repeat' | translate }}
           </button>
         </div>
       </section>
     }
-    @if (facade.tripsMissingDocuments(); as missing) {
-      <a
-        class="pt-notice pt-notice--warn flex items-center gap-3 no-underline"
-        routerLink="my-trips"
-      >
-        <app-icon name="alert" />
-        <span class="flex-1"
-          ><strong>{{
-            (missing === 1
-              ? 'driver.home.missingDocuments.one'
-              : 'driver.home.missingDocuments.many'
-            ) | translate: { count: missing }
-          }}</strong></span
-        >
-        <app-icon name="chevron-right" />
-      </a>
-    }
-    <a class="pt-action" routerLink="new-trip">
-      <span class="pt-action__tile"><app-icon name="plus" size="lg" /></span>
-      <span class="flex-1"
-        ><span class="pt-action__title">{{ 'driver.home.action.title' | translate }}</span
-        ><span class="pt-action__hint">{{ 'driver.home.action.hint' | translate }}</span></span
-      >
-      <app-icon name="chevron-right" />
-    </a>
-    <a
-      class="pt-counters grid grid-cols-2 gap-3"
-      routerLink="my-trips"
-      [attr.aria-label]="
-        'driver.home.counters.label'
-          | translate: { today: home.endedToday, week: home.endedInLastSevenDays }
-      "
-    >
-      <div class="pt-card">
-        <span class="pt-label">{{ 'driver.home.counters.today' | translate }}</span>
-        <div class="pt-stat__value">{{ home.endedToday }}</div>
-      </div>
-      <div class="pt-card">
-        <span class="pt-label">{{ 'driver.home.counters.lastSevenDays' | translate }}</span>
-        <div class="pt-stat__value">{{ home.endedInLastSevenDays }}</div>
-      </div>
-    </a>
     @if (home.planned.length > 0) {
       <section class="flex flex-col gap-2">
         <h2 class="pt-section-title">{{ 'driver.home.planned.title' | translate }}</h2>
@@ -180,7 +164,7 @@
             <span class="min-w-0 flex-1"
               >{{ planned.trip.customer.companyName }}
               <span class="pt-choice__hint">{{
-                places(planned.trip) ?? ('driver.home.repeat.noPlaces' | translate)
+                places(planned.trip) ?? ('driver.trip.noPlaces' | translate)
               }}</span>
               <span class="pt-choice__hint"
                 ><span class="pt-mono">{{ planned.trip.vehicle.licensePlate }}</span>
@@ -198,36 +182,15 @@
         }
       </section>
     }
-    @if (!home.inProgress && shown().length > 0) {
-      <section class="flex flex-col gap-2">
-        <h2 class="pt-section-title">{{ 'driver.home.repeat.title' | translate }}</h2>
-        @for (trip of shown(); track $index) {
-          <button type="button" class="pt-choice w-full text-left" (click)="repeat(trip)">
-            <span class="pt-tile pt-tile--primary"><app-icon name="building" /></span>
-            <span class="min-w-0 flex-1"
-              >{{ trip.customer.companyName }}
-              <span class="pt-choice__hint">{{
-                places(trip) ?? ('driver.home.repeat.noPlaces' | translate)
-              }}</span>
-              <span class="pt-choice__hint"
-                ><span class="pt-mono">{{ trip.vehicle.licensePlate }}</span>
-                @if (trip.trailer; as trailer) {
-                  + <span class="pt-mono">{{ trailer.licensePlate }}</span>
-                }
-              </span></span
-            >
-            <app-icon name="chevron-right" />
-          </button>
-        }
-        @if (hasMore()) {
-          <button type="button" class="pt-link text-center" (click)="displayAll()">
-            {{ 'driver.home.repeat.all' | translate }}
-          </button>
-        }
-      </section>
+    @if (!home.inProgress && !home.lastEnded && home.planned.length === 0) {
+      <div class="pt-card pt-empty">
+        <p class="pt-title">{{ 'driver.home.empty.title' | translate }}</p>
+        <p class="pt-muted">{{ 'driver.home.empty.hint' | translate }}</p>
+      </div>
     }
   }
 </main>
+<app-driver-nav [missingDocuments]="facade.tripsMissingDocuments()" />
 @if (endNowDialog(); as dialog) {
   <app-dialog
     icon="clock"

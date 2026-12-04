@@ -105,24 +105,23 @@ describe('CustomerQuestion', () => {
 
     await flush('', { recent: [], others: [PENNE, ADRIATICA] });
     expect(cards().map((card) => text(card))).toEqual([
-      'Comune di Penne P.IVA 00123450685',
+      'Comune di Penne',
       'Ecoservizi Adriatica S.r.l.',
     ]);
   });
 
-  it('lists "Usati di recente" first, then the others, each with company name and "P.IVA <number>" when it has one', async () => {
+  it('lists "Usati di recente" first, then the others, each with the company name only, no VAT number', async () => {
     await flush('', { recent: [VESTINA], others: [PENNE, ADRIATICA] });
 
     const label = element().querySelector('.pt-label');
     expect(text(label)).toBe('Usati di recente');
     expect(label!.nextElementSibling).toBe(cards()[0]);
     expect(cards().map((card) => text(card))).toEqual([
-      'Calcestruzzi Vestina S.p.A. P.IVA 01234567897',
-      'Comune di Penne P.IVA 00123450685',
+      'Calcestruzzi Vestina S.p.A.',
+      'Comune di Penne',
       'Ecoservizi Adriatica S.r.l.',
     ]);
-    expect(cards()[0].querySelector('.pt-choice__hint')?.textContent).toBe('P.IVA 01234567897');
-    expect(cards()[2].querySelector('.pt-choice__hint')).toBeNull();
+    expect(element().querySelector('.pt-choice__hint')).toBeNull();
   });
 
   it('without recent customers there is no "Usati di recente" label', async () => {
@@ -146,7 +145,7 @@ describe('CustomerQuestion', () => {
     await settle(fixture);
 
     await flush('search=penne', { recent: [], others: [PENNE] });
-    expect(cards().map((card) => text(card))).toEqual(['Comune di Penne P.IVA 00123450685']);
+    expect(cards().map((card) => text(card))).toEqual(['Comune di Penne']);
     expect(text(element())).not.toContain('Usati di recente');
   });
 

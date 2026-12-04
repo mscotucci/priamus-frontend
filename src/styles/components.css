@@ -1387,6 +1387,68 @@ select.pt-input option:checked {
   margin: 0;
   font-weight: 700;
 }
+/* The driver's navigation bar: attached to the bottom edge, three items, the middle one raised */
+.pt-tabbar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: end;
+  padding: var(--space-2) var(--space-2) var(--space-3);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+.pt-tabbar__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-lg);
+  padding: var(--space-1) 0;
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  font-weight: 600;
+}
+.pt-tabbar__item::after {
+  content: '';
+  width: var(--space-6);
+  height: var(--space-1);
+  border-radius: var(--radius-full);
+}
+.pt-tabbar__item[aria-current='page'] {
+  color: var(--primary);
+  font-weight: 700;
+}
+.pt-tabbar__item[aria-current='page']::after {
+  background: var(--primary);
+}
+.pt-tabbar__icon {
+  position: relative;
+  display: flex;
+}
+.pt-tabbar__icon .pt-count {
+  position: absolute;
+  top: calc(-1 * var(--space-2));
+  right: calc(-1 * var(--space-4));
+}
+.pt-tabbar__item--raised {
+  color: var(--text);
+}
+.pt-tabbar__item--raised::after {
+  display: none;
+}
+.pt-tabbar__round {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--control-xl) + var(--space-2));
+  height: calc(var(--control-xl) + var(--space-2));
+  margin-top: calc(-1 * (var(--space-8) + var(--space-1)));
+  background: var(--primary);
+  color: var(--on-primary);
+  border: var(--space-1) solid var(--surface);
+  border-radius: var(--radius-full);
+}
 /* The main button of a page, at the bottom of the screen */
 .pt-bottombar {
   padding: var(--space-3) var(--space-4) var(--space-4);

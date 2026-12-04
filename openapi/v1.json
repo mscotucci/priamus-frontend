@@ -2478,26 +2478,8 @@
         "type": "object"
       },
       "GetDriverHomeResponse": {
-        "description": "What the driver home shows: the driver's name, the trip in progress, the planned trips, the trips the\r\ndriver can repeat, how many trips the driver ended today and in the last seven days and how many still\r\nmiss a required document.",
+        "description": "What the driver home shows: the driver's name, the trip in progress, the planned trips, the trips the\r\ndriver can repeat, the driver's last ended trip and how many ended trips still miss a required document.",
         "properties": {
-          "endedInLastSevenDays": {
-            "description": "How many of the driver's ended trips have a day of today or one of the 6\r\n            days before.",
-            "format": "int32",
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ]
-          },
-          "endedToday": {
-            "description": "How many of the driver's ended trips have today as their day.",
-            "format": "int32",
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ]
-          },
           "firstName": {
             "description": "The driver's first name.",
             "type": "string"
@@ -2510,6 +2492,17 @@
               {
                 "$ref": "#/components/schemas/InProgressTripDto",
                 "description": "The trip in progress; `null` when there is none."
+              }
+            ]
+          },
+          "lastEnded": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LastEndedTripDto",
+                "description": "The driver's last ended trip, whether or not a trip is in progress; `null` when\r\n            the driver has ended none."
               }
             ]
           },
@@ -2547,8 +2540,7 @@
           "inProgress",
           "planned",
           "repeatableTrips",
-          "endedToday",
-          "endedInLastSevenDays",
+          "lastEnded",
           "tripsMissingDocuments"
         ],
         "type": "object"
@@ -2658,6 +2650,27 @@
           "trip",
           "endAsks",
           "documents"
+        ],
+        "type": "object"
+      },
+      "LastEndedTripDto": {
+        "description": "The driver's last ended trip and the required documents it still misses.",
+        "properties": {
+          "missingDocuments": {
+            "description": "The documents the trip requires that have no file, in the contract's order;\r\n            empty when none is missing.",
+            "items": {
+              "$ref": "#/components/schemas/TripDocument"
+            },
+            "type": "array"
+          },
+          "trip": {
+            "$ref": "#/components/schemas/TripDto",
+            "description": "The trip."
+          }
+        },
+        "required": [
+          "trip",
+          "missingDocuments"
         ],
         "type": "object"
       },

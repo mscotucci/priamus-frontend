@@ -45,6 +45,7 @@ import { CustomerQuestion } from './customer-question';
 import { LocationsQuestion } from './locations-question';
 import { bringNoticeIntoView } from './trip-notices';
 import { TripQuestion, TripQuestionState } from './trip-question';
+import { placesOf } from './trip-times';
 import { TripsFacade } from './trips-facade';
 import { VehicleQuestion } from './vehicle-question';
 
@@ -81,6 +82,13 @@ export class NewTripPage implements LeaveConfirmable {
   private readonly facade = inject(TripsFacade);
 
   protected readonly questions = QUESTIONS;
+  protected readonly places = placesOf;
+  /** The trips the driver can repeat, from the home read: none until it arrives and the page is ready. */
+  protected readonly repeatable = computed(() =>
+    this.ready() ? (this.facade.home()?.repeatableTrips ?? []) : [],
+  );
+  /** The dialog "Ripeti un viaggio" is open. */
+  protected readonly repeatOpen = signal(false);
   /** The repeated trip the page started from, waiting for what the server proposes to be read. */
   private readonly pendingRepeat = this.facade.takeRepeat();
 
@@ -149,6 +157,7 @@ export class NewTripPage implements LeaveConfirmable {
 
   constructor() {
     this.facade.needNewTrip();
+    this.facade.needHome();
     this.repeated = this.pendingRepeat !== null;
     effect(() => {
       if (this.ready() || this.repeatPending()) {
@@ -203,17 +212,7 @@ export class NewTripPage implements LeaveConfirmable {
    */
   private async startFrom(repeat: RepeatableTrip): Promise<void> {
     try {
-      const [check, questions] = await Promise.all([
-        this.facade.checkAnswers({
-          ...EMPTY_ANSWERS,
-          vehicle: repeat.vehicle,
-          trailer: repeat.trailer,
-          customer: repeat.customer,
-          locations: { pickup: repeat.pickup, delivery: repeat.delivery },
-        }),
-        this.facade.tripQuestions(repeat.customer.id),
-      ]);
-      const answers = applyRepeat(repeat, check, questions);
+      const answers = await this.answersOf(repeat);
       this.repeatedVehicle.set(answers.vehicle !== null);
       this.answers.set(answers);
     } catch {
@@ -221,6 +220,47 @@ export class NewTripPage implements LeaveConfirmable {
     } finally {
       this.repeatPending.set(false);
     }
+  }
+
+  /** The answers a repeated trip gives today: those that still hold, checked against registry and contract. */
+  private async answersOf(repeat: RepeatableTrip): Promise<NewTripAnswers> {
+    const [check, questions] = await Promise.all([
+      this.facade.checkAnswers({
+        ...EMPTY_ANSWERS,
+        vehicle: repeat.vehicle,
+        trailer: repeat.trailer,
+        customer: repeat.customer,
+        locations: { pickup: repeat.pickup, delivery: repeat.delivery },
+      }),
+      this.facade.tripQuestions(repeat.customer.id),
+    ]);
+    return applyRepeat(repeat, check, questions);
+  }
+
+  /**
+   * A trip chosen in the dialog takes the place of the answers given: they are checked as for a repeat
+   * from the home, and the page counts as edited. When the registry cannot be asked the answers stay.
+   */
+  protected async repeatHere(repeat: RepeatableTrip): Promise<void> {
+    this.repeatOpen.set(false);
+    const read = this.contractRead;
+    let answers: NewTripAnswers;
+    try {
+      answers = await this.answersOf(repeat);
+    } catch {
+      this.showNotice({ key: 'errors.generic' });
+      return;
+    }
+    if (read !== this.contractRead) {
+      return;
+    }
+    this.contractRead++;
+    this.touched.set(true);
+    this.notice.set(null);
+    this.proposed.set(false);
+    this.resetQuestions();
+    this.repeatedVehicle.set(answers.vehicle !== null);
+    this.answers.set(answers);
   }
 
   protected stateOf(question: QuestionNumber): TripQuestionState {
@@ -256,10 +296,16 @@ export class NewTripPage implements LeaveConfirmable {
       return;
     }
     this.contractRead++;
+    this.resetQuestions();
+    this.editing.set(question);
+  }
+
+  /** The customer failure, the tractor waiting for its trailer and the question being modified are cleared. */
+  private resetQuestions(): void {
     this.customerFailed.set(false);
     this.pendingTractor.set(null);
     this.choosingLeading.set(false);
-    this.editing.set(question);
+    this.editing.set(null);
   }
 
   protected answer(answer: Answer): void {

@@ -24,8 +24,7 @@ const HOME: DriverHome = {
   inProgress: null,
   planned: [],
   repeatableTrips: [],
-  endedToday: 0,
-  endedInLastSevenDays: 0,
+  lastEnded: null,
   tripsMissingDocuments: 0,
 };
 
@@ -106,6 +105,20 @@ describe('TripsFacade', () => {
     await settle();
 
     expect(facade.tripsMissingDocuments()).toBe(2);
+  });
+
+  it('keeps the count of the trips missing documents while the home is read again', async () => {
+    facade.needHome();
+    await settle();
+    http.expectOne(URL).flush({ ...HOME, tripsMissingDocuments: 2 });
+    await settle();
+
+    facade.needHome();
+    await settle();
+
+    expect(facade.home()).toBeNull();
+    expect(facade.tripsMissingDocuments()).toBe(2);
+    http.expectOne(URL).flush({ ...HOME, tripsMissingDocuments: 1 });
   });
 
   it('reads the driver home once a page needs it and holds it', async () => {
@@ -468,14 +481,17 @@ describe('TripsFacade', () => {
     });
   });
 
-  it('the counters of the home are the ones the server sends', async () => {
+  it('the last ended trip of the home is the one the server sends, with its missing documents', async () => {
+    const lastEnded = {
+      trip: { id: 't9', state: 'Ended', number: 128 },
+      missingDocuments: ['DeliveryNote'],
+    };
     facade.needHome();
     await settle();
-    http.expectOne(URL).flush({ ...HOME, endedToday: 3, endedInLastSevenDays: 14 });
+    http.expectOne(URL).flush({ ...HOME, lastEnded });
     await settle();
 
-    expect(facade.home()?.endedToday).toBe(3);
-    expect(facade.home()?.endedInLastSevenDays).toBe(14);
+    expect(facade.home()?.lastEnded).toEqual(lastEnded);
   });
 
   describe('reading one trip', () => {

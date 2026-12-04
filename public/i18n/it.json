@@ -40,40 +40,21 @@
     "brand": "Priamus Trips",
     "signOut": "Esci",
     "notReached": "Connessione persa. Riprova.",
+    "nav": {
+      "label": "Navigazione",
+      "home": "Home",
+      "newTrip": "Nuovo viaggio",
+      "myTrips": "I miei viaggi"
+    },
     "home": {
       "loading": "Caricamento…",
-      "action": {
-        "title": "Nuovo viaggio",
-        "hint": "Mezzo, cliente e luoghi"
-      },
-      "counters": {
-        "today": "Oggi",
-        "lastSevenDays": "Ultimi 7 giorni",
-        "label": "I miei viaggi: {{today}} oggi, {{week}} negli ultimi 7 giorni"
-      },
-      "missingDocuments": {
-        "one": "1 viaggio ha documenti mancanti",
-        "many": "{{count}} viaggi hanno documenti mancanti"
-      },
       "inProgress": {
-        "title": "In corso",
-        "startedLabel": "Iniziato",
         "started": {
-          "today": "Oggi alle {{time}}",
-          "yesterday": "Ieri, {{date}}, alle {{time}}",
-          "other": "{{date}}, alle {{time}}"
+          "today": "In corso dalle {{time}}",
+          "yesterday": "In corso da ieri alle {{time}}",
+          "other": "In corso da {{date}} alle {{time}}"
         },
-        "customer": "Cliente",
-        "places": "Luoghi",
-        "vehicle": "Mezzo",
         "documents": {
-          "label": "Documenti",
-          "none": "Nessuno richiesto",
-          "attached": {
-            "deliverynote": "DDT allegato",
-            "deliveryslip": "bolla allegata",
-            "wasteform": "formulario rifiuti allegato"
-          },
           "missing": {
             "deliverynote": "manca il DDT",
             "deliveryslip": "manca la bolla",
@@ -91,7 +72,8 @@
         "remove": {
           "button": "Elimina",
           "title": "Eliminare il viaggio?"
-        }
+        },
+        "more": "Altre azioni"
       },
       "planned": {
         "title": "Da fare",
@@ -101,15 +83,27 @@
           "today": "Scade oggi"
         }
       },
-      "repeat": {
-        "title": "Ripeti un viaggio",
-        "all": "Mostra tutti",
-        "noPlaces": "Senza luoghi"
+      "lastEnded": {
+        "title": "Ultimo viaggio",
+        "repeat": "Ripeti",
+        "concluded": {
+          "today": "Concluso oggi alle {{time}} · n. {{number}}",
+          "yesterday": "Concluso ieri alle {{time}} · n. {{number}}",
+          "other": "Concluso {{date}} alle {{time}} · n. {{number}}"
+        }
+      },
+      "empty": {
+        "title": "Nessun viaggio",
+        "hint": "Tocca «Nuovo viaggio» per inserire il primo."
       }
     },
     "myTrips": {
-      "back": "Torna alla home",
       "title": "I miei viaggi",
+      "counters": {
+        "today": "Oggi",
+        "lastSevenDays": "Ultimi 7 giorni"
+      },
+      "footer": "Per i viaggi più vecchi chiedi alla segreteria.",
       "intro": "Viaggi conclusi negli ultimi 7 giorni. Tocca un viaggio per i suoi documenti.",
       "older": {
         "title": "Documenti mancanti",
@@ -127,7 +121,6 @@
         "other": "{{date}}"
       },
       "number": "n. {{number}}",
-      "noPlaces": "Nessun luogo",
       "empty": {
         "title": "Nessun viaggio concluso negli ultimi 7 giorni",
         "hint": "I viaggi compaiono qui quando li termini."
@@ -172,6 +165,12 @@
       "loading": "Caricamento…",
       "back": "Torna alla home",
       "modify": "Modifica",
+      "repeat": {
+        "button": "Ripeti un viaggio",
+        "title": "Ripeti un viaggio",
+        "line": "Le risposte del viaggio scelto prendono il posto di quelle date.",
+        "cancel": "Annulla"
+      },
       "add": {
         "andStart": "Inserisci e inizia ora",
         "only": "Inserisci soltanto",
@@ -206,7 +205,6 @@
       "customer": {
         "search": "Cerca cliente…",
         "recent": "Usati di recente",
-        "vat": "P.IVA {{vat}}",
         "reload": "Aggiorna l'elenco",
         "missing": "Se non vedi il cliente, aggiorna l'elenco. Se ancora non c'è, chiama la segreteria: deve avere un contratto valido oggi."
       },
@@ -296,6 +294,9 @@
     "unlinked": {
       "title": "Non puoi ancora registrare viaggi",
       "hint": "Il tuo account non è collegato a un autista attivo. Chiama la segreteria."
+    },
+    "trip": {
+      "noPlaces": "Nessun luogo"
     },
     "duration": {
       "h1": "1 ora",
