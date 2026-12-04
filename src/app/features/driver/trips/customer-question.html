@@ -4,6 +4,7 @@
 <label class="pt-search pt-search--lg">
   <app-icon name="search" size="sm" />
   <input
+    autocomplete="off"
     #search
     type="search"
     [placeholder]="'driver.newTrip.customer.search' | translate"
@@ -39,4 +40,12 @@
 } @else if (!facade.customersLoading() && all().length === 0) {
   <p class="pt-muted text-center">{{ 'driver.noResults' | translate }}</p>
 }
+<button
+  type="button"
+  class="pt-btn pt-btn--outline pt-btn--lg self-center"
+  [disabled]="facade.customersLoading()"
+  (click)="facade.readCustomersAgain()"
+>
+  <app-icon name="refresh" size="sm" />{{ 'driver.newTrip.customer.reload' | translate }}
+</button>
 <p class="pt-muted text-center text-xs">{{ 'driver.newTrip.customer.missing' | translate }}</p>

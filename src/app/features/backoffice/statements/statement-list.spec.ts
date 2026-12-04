@@ -305,14 +305,16 @@ describe('StatementList', () => {
     expect(navigate.mock.calls[0][1]?.state).toEqual({ view: 'Issues' });
   });
 
-  it('the page itself offers the totals and the exports: figures, total row, "Excel" in the top bar and "PDF" per row', async () => {
+  it('the page itself offers the totals and the exports: figures, total row, "Aggiorna" and "Excel" in the top bar and "PDF" per row', async () => {
     const { fixture } = await render();
     await flush(fixture, answer());
     const element = fixture.nativeElement as HTMLElement;
 
     expect(element.querySelectorAll('.pt-stat')).toHaveLength(3);
     expect(text(element.querySelector('tfoot td'))).toBe('Totale');
-    expect(text(element.querySelector('.pt-topbar__actions button'))).toBe('Excel');
+    expect(
+      Array.from(element.querySelectorAll('.pt-topbar__actions button')).map((b) => text(b)),
+    ).toEqual(['Aggiorna', 'Excel']);
     expect(Array.from(element.querySelectorAll('tbody button')).map((b) => text(b))).toEqual([
       'PDF',
       'PDF',
@@ -320,7 +322,18 @@ describe('StatementList', () => {
     ]);
   });
 
-  it('"Excel" downloads the period while only "Excel" and "PDF" are offered', async () => {
+  it('"Aggiorna" reads the statements of the period again', async () => {
+    const { fixture } = await render();
+    await flush(fixture, answer());
+    const element = fixture.nativeElement as HTMLElement;
+
+    button(element, 'Aggiorna')!.click();
+    await settle(fixture);
+
+    await flush(fixture, answer());
+  });
+
+  it('"Excel" downloads the period while only "Aggiorna", "Excel" and "PDF" are offered', async () => {
     const { fixture } = await render();
     await flush(fixture, answer());
     const element = fixture.nativeElement as HTMLElement;
@@ -329,7 +342,7 @@ describe('StatementList', () => {
       Array.from(element.querySelectorAll('.pt-topbar__actions button, tbody button'))
         .map((b) => text(b))
         .filter((t) => t !== 'Riprova'),
-    ).toEqual(['Excel', 'PDF', 'PDF', 'PDF']);
+    ).toEqual(['Aggiorna', 'Excel', 'PDF', 'PDF', 'PDF']);
 
     button(element, 'Excel')!.click();
     const request = http.expectOne((r) => r.url === `${API}/excel`);

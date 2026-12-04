@@ -14,6 +14,7 @@ import { Drawer } from './drawer';
     </main>
     @if (open()) {
       <app-drawer eyebrow="Dettaglio viaggio" title="Viaggio n. 1250" (closeRequested)="close()">
+        <button appDrawerAction type="button" class="action">Azione</button>
         <p class="body">Corpo</p>
       </app-drawer>
     }
@@ -68,12 +69,25 @@ describe('Drawer', () => {
 
   it('asks to close with its X, labelled "Chiudi"', () => {
     const { fixture, element } = render();
-    const close = element.querySelector<HTMLButtonElement>('.pt-drawer__head button')!;
+    const close = element.querySelector<HTMLButtonElement>(
+      '.pt-drawer__head button[aria-label="Chiudi"]',
+    )!;
 
     close.click();
 
     expect(close.getAttribute('aria-label')).toBe('Chiudi');
     expect(fixture.componentInstance.closed).toBe(1);
+  });
+
+  it('puts an action of the caller in its head, before the X, and not in its body', () => {
+    const { element } = render();
+
+    const head = Array.from(element.querySelectorAll('.pt-drawer__head button'));
+    expect(head.map((button) => button.className)).toEqual([
+      'action',
+      'pt-btn pt-btn--outline pt-btn--sm',
+    ]);
+    expect(element.querySelector('.pt-drawer__body .action')).toBeNull();
   });
 
   it('asks to close on Escape and leaves the closing to the caller', () => {
@@ -123,7 +137,7 @@ describe('Drawer', () => {
     opener.click();
     fixture.detectChanges();
     (fixture.nativeElement as HTMLElement)
-      .querySelector<HTMLButtonElement>('.pt-drawer__head button')!
+      .querySelector<HTMLButtonElement>('.pt-drawer__head button[aria-label="Chiudi"]')!
       .focus();
 
     fixture.componentInstance.open.set(false);

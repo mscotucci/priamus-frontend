@@ -590,7 +590,9 @@ describe('NewTripPage', () => {
           text(c),
         ),
       ).toEqual(['Calcestruzzi Vestina S.p.A. P.IVA 01234567897', 'Comune di Penne']);
-      expect(text(opened.element)).toContain('Non trovi il cliente? Chiama la segreteria.');
+      expect(text(opened.element)).toContain(
+        "Se non vedi il cliente, aggiorna l'elenco. Se ancora non c'è, chiama la segreteria: deve avere un contratto valido oggi.",
+      );
     });
 
     it('a tap on a customer reads its contract and answers question 2 with no "Avanti", opening the locations', async () => {

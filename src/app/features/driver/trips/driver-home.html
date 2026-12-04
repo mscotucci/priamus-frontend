@@ -3,9 +3,19 @@
     <div class="pt-tile pt-tile--primary"><app-icon name="truck" size="lg" /></div>
     <p class="pt-brand__name">{{ 'driver.brand' | translate }}</p>
   </div>
-  <button type="button" class="pt-btn pt-btn--lg" (click)="facade.signOut()">
-    <app-icon name="sign-out" />{{ 'driver.signOut' | translate }}
-  </button>
+  <div class="flex items-center gap-2">
+    <button
+      type="button"
+      class="pt-btn pt-btn--icon pt-btn--lg"
+      [attr.aria-label]="'common.actions.refresh' | translate"
+      (click)="facade.reloadHome()"
+    >
+      <app-icon name="refresh" />
+    </button>
+    <button type="button" class="pt-btn pt-btn--lg" (click)="facade.signOut()">
+      <app-icon name="sign-out" />{{ 'driver.signOut' | translate }}
+    </button>
+  </div>
 </header>
 <main class="mx-auto flex w-full max-w-[640px] flex-col gap-5 p-5 min-[900px]:p-8">
   @if (facade.homeLoading()) {

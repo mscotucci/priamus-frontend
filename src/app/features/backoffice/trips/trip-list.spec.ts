@@ -675,7 +675,9 @@ describe('TripList', () => {
     await settle(fixture);
 
     el(fixture)
-      .querySelector<HTMLButtonElement>('app-trip-drawer .pt-drawer__head button')!
+      .querySelector<HTMLButtonElement>(
+        'app-trip-drawer .pt-drawer__head button[aria-label="Chiudi"]',
+      )!
       .click();
     await settle(fixture);
 
@@ -918,6 +920,19 @@ describe('TripList', () => {
 
     expect(el(fixture).querySelector('app-notice')).toBeNull();
     expect(el(fixture).querySelectorAll('tbody tr')).toHaveLength(4);
+  });
+
+  it('"Aggiorna" in the top bar reads the list again, with the same view, filters and page', async () => {
+    const fixture = await open();
+    const refresh = Array.from(
+      el(fixture).querySelectorAll<HTMLButtonElement>('.pt-topbar__actions button'),
+    ).find((button) => text(button) === 'Aggiorna')!;
+
+    refresh.click();
+    const request = nextList(fixture);
+
+    expect(request.request.params.get('view')).toBe('Ended');
+    request.flush(response(ended, 128));
   });
 
   it('the list does not read again by itself, only on a change of view, filter, sort or page', async () => {

@@ -395,9 +395,22 @@ describe('TripDrawer', () => {
     expect(element.querySelector('a')).toBeNull();
     expect(element.querySelector('.pt-drawer__body input, .pt-drawer__body textarea')).toBeNull();
 
-    element.querySelector<HTMLButtonElement>('.pt-drawer__head button')!.click();
+    element
+      .querySelector<HTMLButtonElement>('.pt-drawer__head button[aria-label="Chiudi"]')!
+      .click();
 
     expect(TestBed.inject(BackofficeTripsFacade).openTripId()).toBeNull();
+  });
+
+  it('"Aggiorna" beside the X reads the trip again', async () => {
+    const fixture = await open(ended);
+
+    el(fixture)
+      .querySelector<HTMLButtonElement>('.pt-drawer__head button[aria-label="Aggiorna"]')!
+      .click();
+    await settle(fixture);
+
+    http.expectOne(`${URL_BASE}/${ended.id}`).flush(ended);
   });
 
   it('shows a spinner while the trip is read', async () => {

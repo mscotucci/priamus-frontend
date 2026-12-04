@@ -2,7 +2,16 @@
   [crumbs]="[{ label: 'shell.nav.operations' | translate }]"
   [title]="'trips.list.title' | translate"
   [line]="line()"
-/>
+>
+  <button
+    type="button"
+    class="pt-btn pt-btn--outline"
+    [disabled]="facade.reloading()"
+    (click)="facade.refresh()"
+  >
+    <app-icon name="refresh" size="sm" /> {{ 'common.actions.refresh' | translate }}
+  </button>
+</app-topbar>
 <main class="pt-page flex flex-col gap-4">
   @if (!issues() && facade.openIssues() > 0) {
     <div class="pt-notice pt-notice--warn flex flex-wrap items-center gap-3">
@@ -77,6 +86,7 @@
     <label class="pt-search pt-search--sm max-w-full">
       <app-icon name="search" size="sm" />
       <input
+        autocomplete="off"
         #searchField
         class="w-72 min-w-0"
         type="search"

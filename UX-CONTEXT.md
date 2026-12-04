@@ -69,11 +69,14 @@ Reusable UX conventions. Single-screen details live in the mockups, behaviour in
 - A result computed from values the user is editing (the simulation of a contract) is removed as soon as one of those values changes, and the user computes it again: a result that no longer matches the page is never shown (decided 2026-11-20).
 - Loading a list: the page title stays, a loading indicator replaces the table — when the list opens and when its search, filters, sorting or page change. When the same list is read again after a write, the table stays (so the focus stays where it was) and a small indicator shows at the end of the filter row until the new rows arrive. A button that is saving changes its label and is disabled, without an indicator; a row action that runs at once (enable) is marked `aria-disabled` instead, so it keeps the focus.
 - A list that fails to load: an alert with "Riprova" replaces the table.
+- Data that others change while a page is open (trips, statements, the driver's home) can be read again on demand: an outline button "Aggiorna" with the `refresh` icon in the top bar of a list page, an icon-only "Aggiorna" beside the close button of a drawer, an icon-only one in the driver's app bar. While the read runs the button is disabled and the table stays, as for any reload (Michele, 2026-12-04).
+- A list a driver chooses from (vehicles, customers, locations) is read again each time its question opens, and the customers' list ends with "Aggiorna l'elenco" (Michele, 2026-12-04).
 - A create, edit or delete that succeeds: a toast at the bottom right that dismisses itself after 4 seconds, one at a time. Loading never shows a toast, and neither does an error: errors are notices in the page.
 - The refusal of a save shows as a notice at the top of its page, which is brought into view when it appears: the save can be pressed from the end of a long page (decided 2026-11-22).
 - A select of a dialog whose options could not be read says so under itself, and opening the dialog again reads them again (decided 2026-11-22).
 - A reversible, non-destructive row action (enable) runs at once without confirmation; its failure shows as a notice above the table.
 - While saving, the form's buttons are disabled and the primary one shows progress.
+- A text field (search, filter, form, amount) has `autocomplete="off"`: no browser suggestion under it. The login page alone keeps the browser's and password manager's filling of user name and password (Michele, 2026-12-04).
 
 ## Errors and validation
 

@@ -248,6 +248,43 @@ describe('TripsFacade', () => {
     http.expectOne(isUrl(CUSTOMERS_URL, '')).flush({ recent: [], others: [] });
   });
 
+  it('asked again unchanged, reads the vehicles, customers and locations again: the back office may have added one', async () => {
+    facade.askVehicles('Leading');
+    facade.askCustomers();
+    facade.askLocations();
+    await settle();
+    http.expectOne(VEHICLES_URL + '?role=Leading').flush([]);
+    http.expectOne(isUrl(CUSTOMERS_URL, '')).flush({ recent: [], others: [] });
+    http.expectOne(isUrl(LOCATIONS_URL, '')).flush([]);
+    await settle();
+
+    facade.askVehicles('Leading');
+    facade.askCustomers();
+    facade.askLocations();
+    await settle();
+
+    http.expectOne(VEHICLES_URL + '?role=Leading').flush([TRAILER]);
+    http.expectOne(isUrl(CUSTOMERS_URL, '')).flush({ recent: [], others: [CUSTOMER] });
+    http.expectOne(isUrl(LOCATIONS_URL, '')).flush([PLACE]);
+    await settle();
+    expect(facade.customers().others).toEqual([CUSTOMER]);
+  });
+
+  it('reads the customers again with the search text in use', async () => {
+    facade.askCustomers();
+    facade.searchCustomers('vest');
+    await settle();
+    http.expectOne(isUrl(CUSTOMERS_URL, 'search=vest')).flush({ recent: [], others: [] });
+    await settle();
+
+    facade.readCustomersAgain();
+    await settle();
+
+    http.expectOne(isUrl(CUSTOMERS_URL, 'search=vest')).flush({ recent: [], others: [CUSTOMER] });
+    await settle();
+    expect(facade.customers().others).toEqual([CUSTOMER]);
+  });
+
   it('marks the customers failed when the read fails', async () => {
     facade.askCustomers();
     await settle();

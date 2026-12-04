@@ -312,6 +312,8 @@ describe('LocationsQuestion', () => {
       vi.useRealTimers();
       await settle(fixture);
 
+      // the other side's list is read again, with no search: the "xyz" typed a moment before is dropped
+      http.expectOne((r) => r.url === URL && r.params.toString() === '').flush([MAGAZZINO]);
       http.expectNone((r) => r.url === URL);
       expect(search.value).toBe('');
     });

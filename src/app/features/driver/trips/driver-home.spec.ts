@@ -144,11 +144,14 @@ describe('DriverHome', () => {
     return harness.routeNativeElement as HTMLElement;
   };
 
-  it('shows the brand and "Esci", the name from the API, today, the action and the counters, and nothing else', async () => {
+  it('shows the brand, "Aggiorna" and "Esci", the name from the API, today, the action and the counters, and nothing else', async () => {
     const element = await open();
 
     expect(text(element.querySelector('.pt-brand__name'))).toBe('Priamus Trips');
-    expect(text(element.querySelector('header button'))).toBe('Esci');
+    const buttons = element.querySelectorAll('header button');
+    expect(
+      Array.from(buttons).map((button) => button.getAttribute('aria-label') ?? text(button)),
+    ).toEqual(['Aggiorna', 'Esci']);
     expect(text(element.querySelector('.pt-driver-name'))).toBe('Marco Di Tullio');
     expect(text(element.querySelector('.pt-driver-name + p'))).toBe('Lunedì 23 novembre');
     expect(text(element.querySelector('.pt-action__title'))).toBe('Nuovo viaggio');
@@ -249,10 +252,19 @@ describe('DriverHome', () => {
   it('"Esci" closes the session at once, with no dialog', async () => {
     const element = await open();
 
-    element.querySelector<HTMLButtonElement>('header button')!.click();
+    element.querySelectorAll<HTMLButtonElement>('header button')[1].click();
 
     expect(signOut).toHaveBeenCalledTimes(1);
     expect(document.querySelector('dialog[open]')).toBeNull();
+  });
+
+  it('"Aggiorna" reads the home again', async () => {
+    const element = await open();
+
+    element.querySelector<HTMLButtonElement>('header button[aria-label="Aggiorna"]')!.click();
+    await settle();
+
+    http.expectOne(URL).flush(HOME);
   });
 
   it('the home content is one centred column of at most 640px', async () => {

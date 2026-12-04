@@ -1,6 +1,6 @@
 import { Location } from '@angular/common';
 import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { toApiError } from '../../../core/api/api-error';
@@ -310,34 +310,61 @@ export class TripsFacade {
     return arrived;
   }
 
-  /** Asks for the vehicles of a role, with an empty search. */
+  /**
+   * Asks for the vehicles of a role, with an empty search. Asked again unchanged, they are read
+   * again: the back office may have added one since.
+   */
   askVehicles(role: VehicleRole): void {
+    // read untracked: a caller's effect must not depend on the search text
+    const unchanged = untracked(() => this.vehicleRole() === role && this.searchText() === '');
     this.searchText.set('');
     this.vehicleRole.set(role);
+    if (unchanged) {
+      this.vehiclesResource.reload();
+    }
   }
 
   searchVehicles(text: string): void {
     this.searchText.set(text);
   }
 
-  /** Asks for the customers with a contract in force today, with an empty search. */
+  /**
+   * Asks for the customers with a contract in force today, with an empty search. Asked again
+   * unchanged, they are read again: the back office may have added one since.
+   */
   askCustomers(): void {
+    const unchanged = untracked(() => this.customersNeeded() && this.customerText() === '');
     this.customerText.set('');
     this.customersNeeded.set(true);
+    if (unchanged) {
+      this.customersResource.reload();
+    }
   }
 
   searchCustomers(text: string): void {
     this.customerText.set(text);
   }
 
-  /** Asks for the active locations, with an empty search. */
+  /**
+   * Asks for the active locations, with an empty search. Asked again unchanged, they are read
+   * again: the back office may have added one since.
+   */
   askLocations(): void {
+    const unchanged = untracked(() => this.locationsNeeded() && this.locationText() === '');
     this.locationText.set('');
     this.locationsNeeded.set(true);
+    if (unchanged) {
+      this.locationsResource.reload();
+    }
   }
 
   searchLocations(text: string): void {
     this.locationText.set(text);
+  }
+
+  /** Reads the customers again, with the search text in use ("Aggiorna l'elenco"). */
+  readCustomersAgain(): void {
+    this.customersResource.reload();
   }
 
   /**

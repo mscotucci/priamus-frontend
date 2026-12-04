@@ -34,14 +34,17 @@ let nextId = 0;
             <p class="pt-label">{{ eyebrow() }}</p>
             <p class="pt-title" [id]="titleId">{{ title() }}</p>
           </div>
-          <button
-            type="button"
-            class="pt-btn pt-btn--outline pt-btn--sm"
-            [attr.aria-label]="'common.actions.close' | translate"
-            (click)="closeRequested.emit()"
-          >
-            <app-icon name="close" size="sm" />
-          </button>
+          <div class="flex gap-2">
+            <ng-content select="[appDrawerAction]" />
+            <button
+              type="button"
+              class="pt-btn pt-btn--outline pt-btn--sm"
+              [attr.aria-label]="'common.actions.close' | translate"
+              (click)="closeRequested.emit()"
+            >
+              <app-icon name="close" size="sm" />
+            </button>
+          </div>
         </div>
         <div class="pt-drawer__body min-h-0 flex-1 overflow-y-auto">
           <ng-content />

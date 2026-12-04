@@ -7,6 +7,7 @@ import {
   inject,
   input,
   output,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -46,7 +47,8 @@ export class VehicleQuestion {
   constructor() {
     effect(() => {
       this.facade.askVehicles(this.tractor() === null ? 'Leading' : 'Trailer');
-      const field = this.searchField();
+      // untracked: the field appearing is not a new question, and must not read the vehicles again
+      const field = untracked(() => this.searchField());
       if (field) {
         field.nativeElement.value = '';
       }

@@ -7,7 +7,8 @@
     "actions": {
       "retry": "Riprova",
       "cancel": "Annulla",
-      "close": "Chiudi"
+      "close": "Chiudi",
+      "refresh": "Aggiorna"
     },
     "leave": {
       "title": "Uscire senza salvare?",
@@ -206,7 +207,8 @@
         "search": "Cerca cliente…",
         "recent": "Usati di recente",
         "vat": "P.IVA {{vat}}",
-        "missing": "Non trovi il cliente? Chiama la segreteria."
+        "reload": "Aggiorna l'elenco",
+        "missing": "Se non vedi il cliente, aggiorna l'elenco. Se ancora non c'è, chiama la segreteria: deve avere un contratto valido oggi."
       },
       "locations": {
         "optionalName": "Luoghi (facoltativi)",

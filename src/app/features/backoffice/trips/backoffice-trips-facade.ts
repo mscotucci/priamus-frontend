@@ -245,6 +245,14 @@ export class BackofficeTripsFacade {
     this.tripResource.reload();
   }
 
+  /** "Aggiorna": reads the list again, and the open trip if there is one. */
+  refresh(): void {
+    this.reload();
+    if (this.tripId() !== null) {
+      this.reloadTrip();
+    }
+  }
+
   /** Accepts the missing documents of a trip with the reason; the list and an open trip are read again. */
   async acceptIssue(tripId: string, reason: string): Promise<AcceptIssueOutcome> {
     const body: AcceptIssueRequest = { reason };

@@ -3,6 +3,14 @@
   [title]="'statements.title' | translate"
   [line]="line()"
 >
+  <button
+    type="button"
+    class="pt-btn pt-btn--outline"
+    [disabled]="facade.loading()"
+    (click)="facade.reload()"
+  >
+    <app-icon name="refresh" size="sm" /> {{ 'common.actions.refresh' | translate }}
+  </button>
   @if (response()?.figures) {
     <button
       type="button"

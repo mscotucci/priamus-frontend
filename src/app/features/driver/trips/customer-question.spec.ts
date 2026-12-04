@@ -90,8 +90,24 @@ describe('CustomerQuestion', () => {
     expect(search.placeholder).toBe('Cerca cliente…');
     expect(element().querySelector('.pt-search--lg')).not.toBeNull();
     expect(text(Array.from(element().querySelectorAll('p')).at(-1))).toBe(
-      'Non trovi il cliente? Chiama la segreteria.',
+      "Se non vedi il cliente, aggiorna l'elenco. Se ancora non c'è, chiama la segreteria: deve avere un contratto valido oggi.",
     );
+  });
+
+  it('the reload button under the list reads the customers again, with the search in use', async () => {
+    await flush('', { recent: [], others: [PENNE] });
+    const reload = Array.from(element().querySelectorAll('button')).find(
+      (button) => text(button) === "Aggiorna l'elenco",
+    )!;
+
+    reload.click();
+    await settle(fixture);
+
+    await flush('', { recent: [], others: [PENNE, ADRIATICA] });
+    expect(cards().map((card) => text(card))).toEqual([
+      'Comune di Penne P.IVA 00123450685',
+      'Ecoservizi Adriatica S.r.l.',
+    ]);
   });
 
   it('lists "Usati di recente" first, then the others, each with company name and "P.IVA <number>" when it has one', async () => {
