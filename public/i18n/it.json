@@ -383,6 +383,7 @@
       "label": "Navigazione principale",
       "operations": "Operatività",
       "trips": "Viaggi",
+      "statements": "Rendiconti",
       "registry": "Anagrafiche",
       "system": "Sistema",
       "customers": "Clienti",
@@ -1615,6 +1616,56 @@
         "title": "Nessun viaggio trovato",
         "hint": "Prova a cambiare il periodo, la ricerca o i filtri."
       }
+    }
+  },
+  "statements": {
+    "title": "Rendiconti",
+    "loading": "Caricamento…",
+    "line": "{{period}} · {{count}}",
+    "customers": {
+      "one": "{{count}} cliente",
+      "other": "{{count}} clienti"
+    },
+    "export": {
+      "excel": "Excel",
+      "pdf": "PDF",
+      "failed": "Il file non è stato scaricato. Riprova."
+    },
+    "notice": {
+      "lead": {
+        "one": "{{count}} viaggio del periodo ha documenti mancanti.",
+        "other": "{{count}} viaggi del periodo hanno documenti mancanti."
+      },
+      "included": {
+        "one": "È compreso nei rendiconti.",
+        "other": "Sono compresi nei rendiconti."
+      },
+      "show": "Mostra anomalie"
+    },
+    "figures": {
+      "trips": "Viaggi",
+      "customers": "Clienti",
+      "amount": "Importo totale"
+    },
+    "column": {
+      "customer": "Cliente",
+      "trips": "Viaggi",
+      "byhour": "A ore",
+      "byweight": "A peso",
+      "bydistance": "A km",
+      "bytrip": "A viaggio",
+      "night": "Di cui notte",
+      "amount": "Importo",
+      "actions": "Azioni"
+    },
+    "issues": {
+      "one": "{{count}} anomalia",
+      "other": "{{count}} anomalie"
+    },
+    "total": "Totale",
+    "empty": {
+      "title": "Nessun viaggio concluso nel periodo",
+      "hint": "Prova a cambiare il periodo."
     }
   },
   "filter": {

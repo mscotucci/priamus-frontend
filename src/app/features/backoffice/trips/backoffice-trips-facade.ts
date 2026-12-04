@@ -1,12 +1,12 @@
 import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
 import { Injectable, computed, effect, inject, linkedSignal, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { toApiError } from '../../../core/api/api-error';
 import { Toast } from '../../../core/toast/toast';
-import type { Period } from '../../../shared/components/period-menu/period-menu';
+import { currentMonth, type Period } from '../../../shared/components/period-menu/period-menu';
 import type { SearchFilterOption } from '../../../shared/components/search-filter-menu/search-filter-menu';
-import { monthDays } from '../../../shared/dates/day';
 import {
   AcceptIssueRequest,
   BackofficeTripsApi,
@@ -40,8 +40,15 @@ export type AcceptIssueOutcome =
 /** The registry is read for a filter menu only once something is searched: never the whole list. */
 const optionsSearch = (search: string): string | null => search.trim() || null;
 
-/** The current month on the device clock, first to last day. */
-export const currentMonth = (now: Date = new Date()): Period => monthDays(now);
+/**
+ * The list opens on "Anomalie" when the navigation that created it asks for it; otherwise on the ended view. The
+ * list sits in a nested outlet, which without zone.js renders only after the navigation has ended: then the
+ * navigation that created it is the last successful one.
+ */
+const openingView = (router: Router): TripView =>
+  (router.currentNavigation() ?? router.lastSuccessfulNavigation())?.extras.state?.['view'] === 'Issues'
+    ? 'Issues'
+    : 'Ended';
 
 @Injectable()
 export class BackofficeTripsFacade {
@@ -49,8 +56,9 @@ export class BackofficeTripsFacade {
   private readonly http = inject(HttpClient);
   private readonly toast = inject(Toast);
   private readonly translate = inject(TranslateService);
+  private readonly router = inject(Router);
 
-  private readonly viewState = signal<TripView>('Ended');
+  private readonly viewState = signal<TripView>(openingView(this.router));
   private readonly periodState = signal<Period>(currentMonth());
   private readonly customerState = signal<SearchFilterOption | null>(null);
   private readonly driverState = signal<SearchFilterOption | null>(null);

@@ -3,6 +3,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { provideTestI18n } from '../../../core/i18n/i18n-testing';
 import {
   formatAmount,
+  formatEuros,
   CONTRACT_STATUS_PILL,
   dayBefore,
   documentsSentence,
@@ -226,6 +227,10 @@ describe('contract labels', () => {
     expect(formatDuration(180, service)).toBe('3 h');
     expect(formatDuration(50, service)).toBe('50 min');
     expect(formatDuration(1439, service)).toBe('23 h 59 min');
+  });
+
+  it('formatEuros writes the amount with the euro sign', () => {
+    expect(formatEuros(1059.44)).toBe('1.059,44 €');
   });
 
   it('formatAmount always shows the thousands separator, 4-digit amounts included', () => {

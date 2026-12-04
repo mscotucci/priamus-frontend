@@ -25,6 +25,12 @@ export const NAV: NavGroup[] = [
         path: '/trips',
         roles: ['BackOffice', 'Admin'],
       },
+      {
+        labelKey: 'shell.nav.statements',
+        icon: 'file',
+        path: '/statements',
+        roles: ['BackOffice', 'Admin'],
+      },
     ],
   },
   {

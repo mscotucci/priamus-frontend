@@ -1,0 +1,184 @@
+<app-topbar
+  [crumbs]="[{ label: 'shell.nav.operations' | translate }]"
+  [title]="'statements.title' | translate"
+  [line]="line()"
+>
+  @if (response()?.figures) {
+    <button
+      type="button"
+      class="pt-btn pt-btn--outline"
+      [disabled]="downloading().has('excel')"
+      (click)="downloadExcel()"
+    >
+      <app-icon name="download" size="sm" /> {{ 'statements.export.excel' | translate }}
+    </button>
+  }
+</app-topbar>
+<main class="pt-page flex flex-col gap-4">
+  @if (downloadFailed()) {
+    <app-notice [notice]="{ key: 'statements.export.failed' }" />
+  }
+  @let openIssues = response()?.openIssues ?? 0;
+  @if (openIssues > 0) {
+    <div class="pt-notice pt-notice--warn flex flex-wrap items-center gap-3">
+      <app-icon name="alert" />
+      <p class="m-0 flex-1">
+        <strong>{{
+          (openIssues === 1 ? 'statements.notice.lead.one' : 'statements.notice.lead.other')
+            | translate: { count: openIssues }
+        }}</strong>
+        {{
+          (openIssues === 1 ? 'statements.notice.included.one' : 'statements.notice.included.other')
+            | translate
+        }}
+      </p>
+      <a routerLink="/trips" [state]="issuesState" class="pt-btn pt-btn--sm pt-btn--warn">
+        {{ 'statements.notice.show' | translate }}
+      </a>
+    </div>
+  }
+  @if (response()?.figures; as figures) {
+    <div class="grid gap-4 sm:grid-cols-3">
+      <div class="pt-card pt-stat">
+        <div>
+          <span class="pt-label">{{ 'statements.figures.trips' | translate }}</span>
+          <div class="pt-stat__value">{{ figures.trips }}</div>
+        </div>
+        <div class="pt-tile pt-tile--primary"><app-icon name="route" size="lg" /></div>
+      </div>
+      <div class="pt-card pt-stat">
+        <div>
+          <span class="pt-label">{{ 'statements.figures.customers' | translate }}</span>
+          <div class="pt-stat__value">{{ figures.customers }}</div>
+        </div>
+        <div class="pt-tile pt-tile--primary"><app-icon name="building" size="lg" /></div>
+      </div>
+      <div class="pt-card pt-stat pt-stat--highlight">
+        <div>
+          <span class="pt-label">{{ 'statements.figures.amount' | translate }}</span>
+          <div class="pt-stat__value">{{ amount(figures.amount) }}</div>
+        </div>
+        <div class="pt-tile pt-tile--primary"><app-icon name="tag" size="lg" /></div>
+      </div>
+    </div>
+  }
+  <div class="pt-card flex flex-wrap items-center gap-2">
+    <app-period-menu
+      [value]="facade.period()"
+      [today]="today"
+      (valueChange)="changePeriod($event)"
+    />
+  </div>
+
+  @if (facade.loading()) {
+    <div class="pt-card flex h-32 items-center justify-center gap-3" role="status">
+      <span class="pt-spinner"></span
+      ><span class="pt-muted">{{ 'statements.loading' | translate }}</span>
+    </div>
+  } @else if (facade.failed()) {
+    <app-notice [notice]="{ key: 'errors.generic' }">
+      <button type="button" class="pt-btn pt-btn--outline pt-btn--sm" (click)="reload()">
+        {{ 'common.actions.retry' | translate }}
+      </button>
+    </app-notice>
+  } @else if (empty()) {
+    <div class="pt-card pt-empty">
+      <p class="pt-title">{{ 'statements.empty.title' | translate }}</p>
+      <p class="pt-muted">{{ 'statements.empty.hint' | translate }}</p>
+    </div>
+  } @else if (response(); as statements) {
+    <ng-template #cells let-row>
+      <td class="pt-num">
+        @if (row.customer) {
+          {{ row.trips }}
+        } @else {
+          <strong>{{ row.trips }}</strong>
+        }
+      </td>
+      @for (value of [row.byHour, row.byWeight, row.byDistance, row.byTrip]; track $index) {
+        @if (mode(value); as text) {
+          <td class="pt-num">{{ text }}</td>
+        } @else {
+          <td class="pt-num pt-muted">—</td>
+        }
+      }
+      @if (night(row); as text) {
+        <td class="pt-num">{{ text }}</td>
+      } @else {
+        <td class="pt-num pt-muted">—</td>
+      }
+    </ng-template>
+    <div class="pt-table-wrap">
+      <table class="pt-table">
+        <thead>
+          <tr>
+            <th scope="col">{{ 'statements.column.customer' | translate }}</th>
+            <th scope="col" class="pt-num">{{ 'statements.column.trips' | translate }}</th>
+            <th scope="col" class="pt-num">{{ 'statements.column.byhour' | translate }}</th>
+            <th scope="col" class="pt-num">{{ 'statements.column.byweight' | translate }}</th>
+            <th scope="col" class="pt-num">{{ 'statements.column.bydistance' | translate }}</th>
+            <th scope="col" class="pt-num">{{ 'statements.column.bytrip' | translate }}</th>
+            <th scope="col" class="pt-num">{{ 'statements.column.night' | translate }}</th>
+            <th scope="col" class="pt-num" aria-sort="descending">
+              {{ 'statements.column.amount' | translate }}
+            </th>
+            <th scope="col">
+              <span class="sr-only">{{ 'statements.column.actions' | translate }}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.customer?.id ?? $index) {
+            <tr [class.pt-row--anomaly]="row.openIssues > 0">
+              <td [id]="'customer-' + row.customer?.id">
+                <strong>{{ row.customer?.companyName }}</strong>
+                <br />
+                @if (row.customer?.vatNumber; as vat) {
+                  <span class="pt-muted pt-code">{{ vat }}</span>
+                }
+                @if (row.openIssues > 0) {
+                  <span class="pt-pill pt-pill--warn">{{
+                    (row.openIssues === 1 ? 'statements.issues.one' : 'statements.issues.other')
+                      | translate: { count: row.openIssues }
+                  }}</span>
+                }
+              </td>
+              <ng-container *ngTemplateOutlet="cells; context: { $implicit: row }" />
+              <td class="pt-num">
+                <strong>{{ amount(row.amount) }}</strong>
+              </td>
+              <td class="text-right">
+                @if (row.customer; as customer) {
+                  <button
+                    type="button"
+                    class="pt-btn pt-btn--outline pt-btn--sm"
+                    [attr.aria-describedby]="'customer-' + customer.id"
+                    [disabled]="downloading().has(customer.id)"
+                    (click)="downloadPdf(customer.id)"
+                  >
+                    <app-icon name="download" size="xs" />
+                    {{ 'statements.export.pdf' | translate }}
+                  </button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+        @if (statements.totals; as totals) {
+          <tfoot>
+            <tr>
+              <td>
+                <span class="pt-label">{{ 'statements.total' | translate }}</span>
+              </td>
+              <ng-container *ngTemplateOutlet="cells; context: { $implicit: totals }" />
+              <td class="pt-num">
+                <strong>{{ amount(totals.amount) }}</strong>
+              </td>
+              <td></td>
+            </tr>
+          </tfoot>
+        }
+      </table>
+    </div>
+  }
+</main>

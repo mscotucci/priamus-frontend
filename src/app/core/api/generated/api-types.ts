@@ -127,6 +127,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/operations/backoffice/statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListStatements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/operations/backoffice/statements/excel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ExportStatementsExcel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/operations/backoffice/statements/{customerId}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetStatementPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/operations/backoffice/trips": {
         parameters: {
             query?: never;
@@ -2375,6 +2423,88 @@ export interface components {
              */
             time: null | string;
         };
+        /** @description What the page shows above the table, over the whole period. */
+        StatementFigures: {
+            /**
+             * Format: double
+             * @description The sum of their totals.
+             */
+            amount: number;
+            /**
+             * Format: int32
+             * @description How many distinct customers they are done for.
+             */
+            customers: number;
+            /**
+             * Format: int32
+             * @description How many ended trips the period has.
+             */
+            trips: number;
+        };
+        /**
+         * @description What one customer's ended trips of the period add up to; the same shape holds the totals of all rows, with
+         *     no customer.
+         */
+        StatementRowDto: {
+            /**
+             * Format: double
+             * @description The sum of the totals of all the trips.
+             */
+            amount: number;
+            /**
+             * Format: double
+             * @description The amount of the trips priced by kilometres; `null` when there is none.
+             */
+            byDistance: number | null;
+            /**
+             * Format: double
+             * @description The amount of the trips priced by hour; `null` when there is none.
+             */
+            byHour: number | null;
+            /**
+             * Format: double
+             * @description The amount of the trips priced by trip; `null` when there is none.
+             */
+            byTrip: number | null;
+            /**
+             * Format: double
+             * @description The amount of the trips priced by weight; `null` when there is none.
+             */
+            byWeight: number | null;
+            customer: null | components["schemas"]["TripCustomerDto"];
+            /**
+             * Format: double
+             * @description The sum of the totals of those trips, night call fee included.
+             */
+            nightAmount: number;
+            /**
+             * Format: int32
+             * @description How many trips were priced at the night price.
+             */
+            nightTrips: number;
+            /**
+             * Format: int32
+             * @description How many of the trips are open issues.
+             */
+            openIssues: number;
+            /**
+             * Format: int32
+             * @description How many ended trips.
+             */
+            trips: number;
+        };
+        /** @description The ended trips of a period summed per customer, with the figures and totals of the whole period. */
+        StatementsResponse: {
+            figures: null | components["schemas"]["StatementFigures"];
+            /**
+             * Format: int32
+             * @description How many trips of the period are open issues.
+             */
+            openIssues: number;
+            /** @description One row per customer with an ended trip in the period, highest amount first. */
+            rows: components["schemas"]["StatementRowDto"][];
+            totals: null | components["schemas"]["StatementRowDto"];
+        };
         /**
          * @description Whether a trip starts in the night band.
          * @enum {unknown}
@@ -3270,6 +3400,169 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListStatements: {
+        parameters: {
+            query: {
+                /** @description First trip day of the period, included. */
+                from: string;
+                /** @description Last trip day of the period, included. */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ExportStatementsExcel: {
+        parameters: {
+            query: {
+                /** @description First trip day of the period, included. */
+                from: string;
+                /** @description Last trip day of the period, included. */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetStatementPdf: {
+        parameters: {
+            query: {
+                /** @description First trip day of the period, included. */
+                from: string;
+                /** @description Last trip day of the period, included. */
+                to: string;
+            };
+            header?: never;
+            path: {
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

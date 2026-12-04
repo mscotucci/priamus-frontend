@@ -1,10 +1,12 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { provideTestI18n } from '../../../core/i18n/i18n-testing';
 import type { TripListResponse } from './backoffice-trips-api';
-import { BackofficeTripsFacade, currentMonth } from './backoffice-trips-facade';
+import { currentMonth } from '../../../shared/components/period-menu/period-menu';
+import { BackofficeTripsFacade } from './backoffice-trips-facade';
 
 const URL = '/api/operations/backoffice/trips';
 
@@ -99,13 +101,6 @@ describe('BackofficeTripsFacade', () => {
     other.flush(answer(2));
     await settle();
     expect(facade.total()).toBe(2);
-  });
-
-  it('the current month runs from its first to its last day', () => {
-    expect(currentMonth(new Date(2026, 1, 14))).toEqual({
-      from: '2026-02-01',
-      to: '2026-02-28',
-    });
   });
 
   it('the ended view sends period, mode, order and the filters it is given', () => {
@@ -483,5 +478,55 @@ describe('BackofficeTripsFacade', () => {
       TestBed.tick();
       http.expectNone(URL);
     });
+  });
+});
+
+describe('BackofficeTripsFacade opening view', () => {
+  const open = (state: Record<string, unknown> | undefined, ended = false) => {
+    const navigation = state === undefined ? null : { extras: { state } };
+    TestBed.configureTestingModule({
+      providers: [
+        provideTestI18n(),
+        BackofficeTripsFacade,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: Router,
+          useValue: {
+            currentNavigation: () => (ended ? null : navigation),
+            lastSuccessfulNavigation: () => (ended ? navigation : null),
+          },
+        },
+      ],
+    });
+    TestBed.inject(TranslateService).use('it');
+    return TestBed.inject(BackofficeTripsFacade);
+  };
+
+  it('opens on "Anomalie" when the navigation asks for it', () => {
+    const facade = open({ view: 'Issues' });
+    facade.loadList();
+    TestBed.tick();
+
+    expect(facade.view()).toBe('Issues');
+    const request = TestBed.inject(HttpTestingController).expectOne((r) => r.url === URL);
+    expect(request.request.params.get('issues')).toBe('true');
+    expect(request.request.params.get('view')).toBe('Ended');
+  });
+
+  it('opens on "Anomalie" when it is created after the navigation that asks for it has ended', () => {
+    const facade = open({ view: 'Issues' }, true);
+
+    expect(facade.view()).toBe('Issues');
+  });
+
+  it.each([
+    ['no navigation', undefined],
+    ['a navigation without state', {}],
+    ['another view', { view: 'Planned' }],
+  ])('opens on "Conclusi" with %s', (_, state) => {
+    const facade = open(state);
+
+    expect(facade.view()).toBe('Ended');
   });
 });

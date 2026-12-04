@@ -44,6 +44,9 @@ const format = (value: number, decimals: { min: number; max: number }): string =
 /** An amount with 2 decimals and the locale's separators, as in "30,00" or "1.059,44". */
 export const formatAmount = (value: number): string => format(value, { min: 2, max: 2 });
 
+/** An amount in euros: "30,00 €". */
+export const formatEuros = (value: number): string => `${formatAmount(value)} €`;
+
 /** A duration in whole minutes as hours and minutes: "2 h 20 min", "3 h", "50 min". */
 export function formatDuration(minutes: number, translate: TranslateService): string {
   const hour = translate.instant('contracts.form.unit.symbol.hour');

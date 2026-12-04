@@ -26,7 +26,8 @@ export type IconName =
   | 'route'
   | 'tag'
   | 'image'
-  | 'file';
+  | 'file'
+  | 'download';
 
 @Component({
   selector: 'app-icon',

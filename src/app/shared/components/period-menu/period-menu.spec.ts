@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { provideTestI18n } from '../../../core/i18n/i18n-testing';
 import { stubPopover } from '../../../core/testing/dom-testing';
-import { Period, PeriodMenu } from './period-menu';
+import { Period, PeriodMenu, currentMonth } from './period-menu';
 
 registerLocaleData(localeIt);
 
@@ -250,5 +250,11 @@ describe('PeriodMenu', () => {
     expect(view.fixture.componentInstance.changes).toEqual([
       { from: '2026-12-01', to: '2026-12-31' },
     ]);
+  });
+});
+
+describe('currentMonth', () => {
+  it('runs from the first to the last day of the month', () => {
+    expect(currentMonth(new Date(2026, 1, 14))).toEqual({ from: '2026-02-01', to: '2026-02-28' });
   });
 });

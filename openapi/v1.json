@@ -3979,6 +3979,208 @@
         ],
         "type": "object"
       },
+      "StatementFigures": {
+        "description": "What the page shows above the table, over the whole period.",
+        "properties": {
+          "amount": {
+            "description": "The sum of their totals.",
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "customers": {
+            "description": "How many distinct customers they are done for.",
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "trips": {
+            "description": "How many ended trips the period has.",
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "trips",
+          "customers",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "StatementRowDto": {
+        "description": "What one customer's ended trips of the period add up to; the same shape holds the totals of all rows, with\r\nno customer.",
+        "properties": {
+          "amount": {
+            "description": "The sum of the totals of all the trips.",
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "byDistance": {
+            "description": "The amount of the trips priced by kilometres; `null` when there is none.",
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ]
+          },
+          "byHour": {
+            "description": "The amount of the trips priced by hour; `null` when there is none.",
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ]
+          },
+          "byTrip": {
+            "description": "The amount of the trips priced by trip; `null` when there is none.",
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ]
+          },
+          "byWeight": {
+            "description": "The amount of the trips priced by weight; `null` when there is none.",
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ]
+          },
+          "customer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TripCustomerDto",
+                "description": "The customer; `null` in the totals."
+              }
+            ]
+          },
+          "nightAmount": {
+            "description": "The sum of the totals of those trips, night call fee included.",
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "nightTrips": {
+            "description": "How many trips were priced at the night price.",
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "openIssues": {
+            "description": "How many of the trips are open issues.",
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "trips": {
+            "description": "How many ended trips.",
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "customer",
+          "trips",
+          "byHour",
+          "byWeight",
+          "byDistance",
+          "byTrip",
+          "nightTrips",
+          "nightAmount",
+          "amount",
+          "openIssues"
+        ],
+        "type": "object"
+      },
+      "StatementsResponse": {
+        "description": "The ended trips of a period summed per customer, with the figures and totals of the whole period.",
+        "properties": {
+          "figures": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StatementFigures",
+                "description": "Trips, customers and amount of the period; `null` when it has no ended trip."
+              }
+            ]
+          },
+          "openIssues": {
+            "description": "How many trips of the period are open issues.",
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "rows": {
+            "description": "One row per customer with an ended trip in the period, highest amount first.",
+            "items": {
+              "$ref": "#/components/schemas/StatementRowDto"
+            },
+            "type": "array"
+          },
+          "totals": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StatementRowDto",
+                "description": "The sums of every column of the rows; `null` when it has no ended trip."
+              }
+            ]
+          }
+        },
+        "required": [
+          "figures",
+          "rows",
+          "totals",
+          "openIssues"
+        ],
+        "type": "object"
+      },
       "TimeBand": {
         "description": "Whether a trip starts in the night band.",
         "enum": [
@@ -5571,6 +5773,227 @@
         },
         "tags": [
           "Identity.Users"
+        ]
+      }
+    },
+    "/api/operations/backoffice/statements": {
+      "get": {
+        "operationId": "ListStatements",
+        "parameters": [
+          {
+            "description": "First trip day of the period, included.",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last trip day of the period, included.",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "tags": [
+          "Operations.BackOffice"
+        ]
+      }
+    },
+    "/api/operations/backoffice/statements/excel": {
+      "get": {
+        "operationId": "ExportStatementsExcel",
+        "parameters": [
+          {
+            "description": "First trip day of the period, included.",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last trip day of the period, included.",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "tags": [
+          "Operations.BackOffice"
+        ]
+      }
+    },
+    "/api/operations/backoffice/statements/{customerId}/pdf": {
+      "get": {
+        "operationId": "GetStatementPdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "First trip day of the period, included.",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last trip day of the period, included.",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "tags": [
+          "Operations.BackOffice"
         ]
       }
     },

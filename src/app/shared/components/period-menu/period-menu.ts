@@ -23,6 +23,9 @@ export interface Period {
   to: string;
 }
 
+/** The current month on the device clock, first to last day. */
+export const currentMonth = (now: Date = new Date()): Period => monthDays(now);
+
 interface Preset {
   /** The text key of a fixed preset, or the month's own name. */
   key: string | null;
@@ -128,7 +131,9 @@ export class PeriodMenu {
   protected readonly toDraft = linkedSignal(() => this.value().to);
   protected readonly rangeInvalid = computed(
     () =>
-      isComplete(this.fromDraft()) && isComplete(this.toDraft()) && this.toDraft() < this.fromDraft(),
+      isComplete(this.fromDraft()) &&
+      isComplete(this.toDraft()) &&
+      this.toDraft() < this.fromDraft(),
   );
 
   private rangeTimer: ReturnType<typeof setTimeout> | undefined;

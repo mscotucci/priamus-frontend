@@ -46,6 +46,16 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'statements',
+        canActivate: [roleGuard('BackOffice', 'Admin')],
+        loadComponent: () =>
+          import('./features/backoffice/statements/statements').then((m) => m.Statements),
+        loadChildren: () =>
+          import('./features/backoffice/statements/statements.routes').then(
+            (m) => m.statementsRoutes,
+          ),
+      },
+      {
         path: 'locations',
         canActivate: [roleGuard('BackOffice', 'Admin')],
         loadComponent: () =>

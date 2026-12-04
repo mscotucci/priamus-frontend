@@ -1,4 +1,4 @@
-import { DatePipe, NgTemplateOutlet, formatDate } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -20,10 +20,11 @@ import { Notice } from '../../../shared/components/notice/notice';
 import { Paging } from '../../../shared/components/paging/paging';
 import { PeriodMenu } from '../../../shared/components/period-menu/period-menu';
 import { SearchFilterMenu } from '../../../shared/components/search-filter-menu/search-filter-menu';
-import { isoDay, monthName, toDate } from '../../../shared/dates/day';
+import { isoDay, periodLabel } from '../../../shared/dates/day';
 import {
   formatAmount,
   formatDuration,
+  formatEuros,
   formatKilograms,
   formatKilometres,
 } from '../customers/contract-labels';
@@ -108,22 +109,8 @@ export class TripList {
   );
   protected readonly figures = computed(() => (this.ended() ? this.facade.figures() : null));
 
-  /** "Novembre 2026" for a whole calendar month, otherwise "dd/MM/yyyy – dd/MM/yyyy". */
-  protected readonly periodText = computed(() => {
-    const { from, to } = this.facade.period();
-    const first = toDate(from);
-    const last = toDate(to);
-    const wholeMonth =
-      first.getDate() === 1 &&
-      first.getFullYear() === last.getFullYear() &&
-      first.getMonth() === last.getMonth() &&
-      new Date(last.getFullYear(), last.getMonth() + 1, 0).getDate() === last.getDate();
-    if (wholeMonth) {
-      return monthName(first, this.locale);
-    }
-    const day = (date: Date) => formatDate(date, 'dd/MM/yyyy', this.locale);
-    return `${day(first)} – ${day(last)}`;
-  });
+  protected readonly periodText = computed(() => periodLabel(this.facade.period(), this.locale));
+  protected readonly amount = formatEuros;
 
   protected readonly totalText = computed(() =>
     this.translate.instant(
@@ -245,10 +232,6 @@ export class TripList {
       `contracts.form.unit.price.${PRICING_KEY[trip.measureKind ?? 'StartOnly']}`,
     );
     return `${formatAmount(trip.unitPrice ?? 0)} ${unit}`;
-  }
-
-  protected amount(value: number): string {
-    return `${formatAmount(value)} €`;
   }
 
   protected expiry(days: number): string {

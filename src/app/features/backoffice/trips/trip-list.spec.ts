@@ -14,7 +14,8 @@ import { stubModalDialog, stubPopover } from '../../../core/testing/dom-testing'
 import { settle } from '../../../core/testing/interaction-testing';
 import { Toast } from '../../../core/toast/toast';
 import type { TripDetail, TripListItem, TripListResponse } from './backoffice-trips-api';
-import { BackofficeTripsFacade, currentMonth } from './backoffice-trips-facade';
+import { currentMonth } from '../../../shared/components/period-menu/period-menu';
+import { BackofficeTripsFacade } from './backoffice-trips-facade';
 import { TripList } from './trip-list';
 
 registerLocaleData(localeIt);
@@ -534,6 +535,17 @@ describe('TripList', () => {
     await settle(fixture);
 
     expect(filterChips(el(fixture))[0]).toBe('Periodo: Novembre 2026');
+  });
+
+  it('the trip list offers no export and no grouping by customer', async () => {
+    const fixture = await open();
+    const element = el(fixture);
+    const labels = Array.from(element.querySelectorAll('button, a')).map((b) => text(b));
+
+    expect(labels.filter((label) => /excel|pdf|scarica|download/i.test(label ?? ''))).toEqual([]);
+    expect(element.querySelector('[download]')).toBeNull();
+    expect(element.querySelectorAll('tbody tr')).toHaveLength(ended.length);
+    expect(element.querySelector('tbody th[scope="rowgroup"], tbody tr[data-group]')).toBeNull();
   });
 
   it('the three figures and the footer total come from the response, not from the rows', async () => {
